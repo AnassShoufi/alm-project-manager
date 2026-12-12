@@ -55,7 +55,7 @@ Management access is deliberately Super Admin-only in the draft policy migration
 - Anass can administer users, roles, grants and project assignments.
 - Anass, Wael and Karim can view and add tenders only after explicit, unexpired user grants exist.
 - Anass, Wael and Karim can upload/download tender files only through a matching `tender_documents.storage_path` and explicit tender grant.
-- Anass can manage unclassified legacy project-path objects under `MANHATTAN/` while tender objects remain subject to the tender allow-list.
+- Anass can read and clean up existing legacy folder-placeholder objects under `MANHATTAN/`; even Super Admin must use metadata-first authorization for new uploads.
 - A project-scoped test employee can access only the project/module actions explicitly granted to that identity.
 
 ## 4. Negative tests
@@ -73,7 +73,7 @@ Management access is deliberately Super Admin-only in the draft policy migration
 - A child row cannot be attached to a parent in another project.
 - Subcontractor work items and stages must resolve through the actual subcontractor parent chain.
 - Variation payment stages must resolve through the actual variation parent chain.
-- A file with a forged path, mismatched metadata path, unrecognized object name or cross-project parent is denied.
+- A file with a forged path, mismatched metadata path, unrecognized object name or cross-project parent is denied.\n- Storage INSERT without a matching metadata row is denied, including for Super Admin.
 - Legacy MANHATTAN folder-placeholder objects are Super Admin-only; the unclassified root-level ZIP is denied to everyone until its owner and metadata relationship are established.
 - Storage UPDATE/DELETE is denied for tender objects, including for Anass.
 - Ordinary users cannot INSERT/UPDATE/DELETE audit rows directly.
