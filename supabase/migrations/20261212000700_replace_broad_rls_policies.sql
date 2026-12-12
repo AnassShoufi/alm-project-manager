@@ -648,19 +648,162 @@ begin
 end
 $participants$;
 
--- Temporary fail-closed Storage policy. Replace only after the app uses verified
--- metadata-linked paths and operation-specific project/tender authorization.
+-- Exact metadata-path Storage authorization.
+-- The metadata row must be created first with its final storage_path; upload second.
+-- Delete the Storage object before deleting its metadata row.
+-- Existing folder placeholders and unclassified root ZIP are Super Admin-only.
+-- Tender objects never inherit Super Admin bypass: explicit view/create grants only.
+
 drop policy "ALM active users manage alm-files" on storage.objects;
 
-create policy "ALM super admin temporary access alm-files" on storage.objects
-for all to authenticated
+create policy "ALM authorized project file select" on storage.objects
+for select to authenticated
 using (
   bucket_id = 'alm-files'
-  and public.has_role('super_admin')
+  and (
+    (
+      public.has_role('super_admin')
+      and not exists (
+        select 1 from public.tender_documents td
+        where td.storage_path = name
+      )
+    )
+    or exists (select 1 from public.boq_files x where x.storage_path = name and public.can_access_project_permission(x.project_id, 'boq.view'))
+    or exists (select 1 from public.documents x where x.storage_path = name and public.can_access_project_permission(x.project_id, 'documents.view'))
+    or exists (select 1 from public.drawings x where x.storage_path = name and public.can_access_project_permission(x.project_id, 'drawings.view'))
+    or exists (select 1 from public.report_files x where x.storage_path = name and public.can_access_project_permission(x.project_id, 'weekly_reports.view'))
+    or exists (select 1 from public.payments x where x.storage_path = name and public.can_access_project_permission(x.project_id, 'payments.view'))
+    or exists (
+      select 1 from public.variation_payment_stages x
+      join public.variations v on v.id = x.variation_id
+      where x.storage_path = name and public.can_access_project_permission(v.project_id, 'variations.view')
+    )
+    or exists (
+      select 1 from public.subcontractor_progress_stages x
+      join public.subcontractor_work_items wi on wi.id = x.work_item_id
+      join public.subcontractors s on s.id = wi.subcontractor_id
+      where x.invoice_storage_path = name and public.can_access_project_permission(s.project_id, 'subcontractors.view')
+    )
+    or exists (
+      select 1 from public.tender_documents td
+      where td.storage_path = name
+        and public.can_access_tender_permission('tenders.view')
+    )
+  )
+);
+
+create policy "ALM authorized project file insert" on storage.objects
+for insert to authenticated
+with check (
+  bucket_id = 'alm-files'
+  and (
+    (
+      public.has_role('super_admin')
+      and not exists (select 1 from public.tender_documents td where td.storage_path = name)
+    )
+    or exists (select 1 from public.boq_files x where x.storage_path = name and public.can_access_project_permission(x.project_id, 'boq.upload'))
+    or exists (select 1 from public.documents x where x.storage_path = name and public.can_access_project_permission(x.project_id, 'documents.upload'))
+    or exists (select 1 from public.drawings x where x.storage_path = name and public.can_access_project_permission(x.project_id, 'drawings.upload'))
+    or exists (select 1 from public.report_files x where x.storage_path = name and public.can_access_project_permission(x.project_id, 'weekly_reports.upload'))
+    or exists (select 1 from public.payments x where x.storage_path = name and public.can_access_project_permission(x.project_id, 'payments.upload'))
+    or exists (
+      select 1 from public.variation_payment_stages x
+      join public.variations v on v.id = x.variation_id
+      where x.storage_path = name and public.can_access_project_permission(v.project_id, 'variations.upload')
+    )
+    or exists (
+      select 1 from public.subcontractor_progress_stages x
+      join public.subcontractor_work_items wi on wi.id = x.work_item_id
+      join public.subcontractors s on s.id = wi.subcontractor_id
+      where x.invoice_storage_path = name and public.can_access_project_permission(s.project_id, 'subcontractors.upload')
+    )
+    or exists (
+      select 1 from public.tender_documents td
+      where td.storage_path = name
+        and public.can_access_tender_permission('tenders.create')
+    )
+  )
+);
+
+create policy "ALM authorized project file update" on storage.objects
+for update to authenticated
+using (
+  bucket_id = 'alm-files'
+  and (
+    (
+      public.has_role('super_admin')
+      and not exists (select 1 from public.tender_documents td where td.storage_path = name)
+    )
+    or exists (select 1 from public.boq_files x where x.storage_path = name and public.can_access_project_permission(x.project_id, 'boq.edit'))
+    or exists (select 1 from public.documents x where x.storage_path = name and public.can_access_project_permission(x.project_id, 'documents.edit'))
+    or exists (select 1 from public.drawings x where x.storage_path = name and public.can_access_project_permission(x.project_id, 'drawings.edit'))
+    or exists (select 1 from public.report_files x where x.storage_path = name and public.can_access_project_permission(x.project_id, 'weekly_reports.edit'))
+    or exists (select 1 from public.payments x where x.storage_path = name and public.can_access_project_permission(x.project_id, 'payments.edit'))
+    or exists (
+      select 1 from public.variation_payment_stages x
+      join public.variations v on v.id = x.variation_id
+      where x.storage_path = name and public.can_access_project_permission(v.project_id, 'variations.edit')
+    )
+    or exists (
+      select 1 from public.subcontractor_progress_stages x
+      join public.subcontractor_work_items wi on wi.id = x.work_item_id
+      join public.subcontractors s on s.id = wi.subcontractor_id
+      where x.invoice_storage_path = name and public.can_access_project_permission(s.project_id, 'subcontractors.edit')
+    )
+  )
 )
 with check (
   bucket_id = 'alm-files'
-  and public.has_role('super_admin')
+  and (
+    (
+      public.has_role('super_admin')
+      and not exists (select 1 from public.tender_documents td where td.storage_path = name)
+    )
+    or exists (select 1 from public.boq_files x where x.storage_path = name and public.can_access_project_permission(x.project_id, 'boq.edit'))
+    or exists (select 1 from public.documents x where x.storage_path = name and public.can_access_project_permission(x.project_id, 'documents.edit'))
+    or exists (select 1 from public.drawings x where x.storage_path = name and public.can_access_project_permission(x.project_id, 'drawings.edit'))
+    or exists (select 1 from public.report_files x where x.storage_path = name and public.can_access_project_permission(x.project_id, 'weekly_reports.edit'))
+    or exists (select 1 from public.payments x where x.storage_path = name and public.can_access_project_permission(x.project_id, 'payments.edit'))
+    or exists (
+      select 1 from public.variation_payment_stages x
+      join public.variations v on v.id = x.variation_id
+      where x.storage_path = name and public.can_access_project_permission(v.project_id, 'variations.edit')
+    )
+    or exists (
+      select 1 from public.subcontractor_progress_stages x
+      join public.subcontractor_work_items wi on wi.id = x.work_item_id
+      join public.subcontractors s on s.id = wi.subcontractor_id
+      where x.invoice_storage_path = name and public.can_access_project_permission(s.project_id, 'subcontractors.edit')
+    )
+  )
+);
+
+create policy "ALM authorized project file delete" on storage.objects
+for delete to authenticated
+using (
+  bucket_id = 'alm-files'
+  and (
+    (
+      public.has_role('super_admin')
+      and not exists (select 1 from public.tender_documents td where td.storage_path = name)
+    )
+    or exists (select 1 from public.boq_files x where x.storage_path = name and public.can_access_project_permission(x.project_id, 'boq.delete'))
+    or exists (select 1 from public.documents x where x.storage_path = name and public.can_access_project_permission(x.project_id, 'documents.delete'))
+    or exists (select 1 from public.drawings x where x.storage_path = name and public.can_access_project_permission(x.project_id, 'drawings.delete'))
+    or exists (select 1 from public.report_files x where x.storage_path = name and public.can_access_project_permission(x.project_id, 'weekly_reports.delete'))
+    or exists (select 1 from public.payments x where x.storage_path = name and public.can_access_project_permission(x.project_id, 'payments.delete'))
+    or exists (
+      select 1 from public.variation_payment_stages x
+      join public.variations v on v.id = x.variation_id
+      where x.storage_path = name and public.can_access_project_permission(v.project_id, 'variations.delete')
+    )
+    or exists (
+      select 1 from public.subcontractor_progress_stages x
+      join public.subcontractor_work_items wi on wi.id = x.work_item_id
+      join public.subcontractors s on s.id = wi.subcontractor_id
+      where x.invoice_storage_path = name and public.can_access_project_permission(s.project_id, 'subcontractors.delete')
+    )
+  )
 );
 
 commit;
