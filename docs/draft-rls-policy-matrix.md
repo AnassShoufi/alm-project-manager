@@ -106,9 +106,7 @@ For each module, implement separate policies and test cases:
 | Tenders | Explicit grant only | Explicit grant only | Deny | Deny | Not currently defined |
 | Management | `management.view` subject to identity/visibility rule | `management.tasks.manage` / `management.instructions.issue` / `management.meetings.manage` as applicable | Separate approved workflow | Not approved | Not currently defined |
 
-For Full ERP Access, the eventual role-permission seed must include the approved view/create/edit/delete actions for every operational and commercial module in scope. This is a confirmed role decision, not evidence that those grants have already been seeded or enforced. Tender permissions remain separate explicit user grants and must not be inherited from Full ERP Access.
-
-The key names above are proposed permission identifiers from the design catalogue. They are not a grant matrix. No role_permissions rows should be seeded for the unapproved roles yet.
+Migration 006 seeds the approved view/create/edit/delete and upload grants for Full ERP Access across the operational/commercial modules listed above, except project-master DELETE. These grants remain drafts until migration 006 is applied and tested in staging. Tender permissions remain separate explicit user grants and must not be inherited from Full ERP Access. No grants are seeded for the unapproved employee roles.
 
 ## 6. Storage policy map — metadata-linked draft authored in migration 007
 
@@ -126,7 +124,7 @@ Read-only inspection found broad permissive `FOR ALL` policies on the audited bu
 
 These policies must eventually be replaced, not merely supplemented with narrower permissive policies: PostgreSQL permissive policies combine with OR semantics. Adding a restrictive-looking permissive policy alongside the existing broad policy will not close access.
 
-Any replacement migration must explicitly drop/replace the named broad policies in a reviewed, tested migration and verify both table grants and RLS behavior. No such migration is included here.
+Migration 007 is the drafted replacement: it preflights the audited baseline, removes the broad public policies, creates operation-specific project/tender policies, and replaces the broad Storage policy with exact metadata-path checks. It must be tested against an isolated clone before any production application.
 
 ## 8. Critical implementation blockers
 
