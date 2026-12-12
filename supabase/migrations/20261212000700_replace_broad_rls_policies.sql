@@ -717,7 +717,7 @@ grant execute on function public.is_superadmin_non_tender_storage_path(text) to 
 -- Exact metadata-path Storage authorization.
 -- The metadata row must be created first with its final storage_path; upload second.
 -- Delete the Storage object before deleting its metadata row.
--- Existing folder placeholders and unclassified root ZIP are Super Admin-only.
+-- Legacy MANHATTAN folder placeholders are Super Admin-only; the unclassified root ZIP is denied to everyone until classified.
 -- Tender objects never inherit Super Admin bypass: explicit view/create grants only.
 
 drop policy "ALM active users manage alm-files" on storage.objects;
