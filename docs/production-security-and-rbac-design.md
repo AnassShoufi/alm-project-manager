@@ -350,3 +350,10 @@ The allow-list should be represented by a dedicated permission assignment (for e
 - Any other active user, including users with other broad roles, cannot list, view, add, download, update or delete tenders or tender files.
 - A tender user's access to the tender workspace does not grant access to unrelated project records or project files.
 - A display-name match alone never grants tender access; the authenticated UUID must match the approved allow-list.
+
+
+### Explicit Super Admin identity clarification
+
+The owner confirmed that **Anass Shoufi is the Super Admin**. The tender allow-list includes Anass, Wael and Karim; therefore Anass qualifies for tender access both as Super Admin and as one of the three explicitly authorized tender users. This is not a conflict between the two rules.
+
+For production provisioning, Anass's verified production Auth UUID must be assigned the `super_admin` role. The Super Admin role grants all-project and system-administration capabilities. Wael and Karim receive only the specifically approved tender permissions unless separately assigned other roles and project permissions. Do not infer their broader access from their tender allow-list membership.
