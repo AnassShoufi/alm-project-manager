@@ -88,3 +88,16 @@ The policy matrix is a design blueprint, not executable SQL. No RLS policy migra
    - Recommends an adapter-based migration that preserves the UI, maps exact metadata relationships, and links private Storage objects to authorized metadata records.
 
 **Next blocker:** Do not draft final Storage path policies or change frontend persistence until the exact module payload-to-column mapping, foreign-key chains, and legacy browser-file import/verification process have been reconciled. The current frontend is not yet a multi-user Supabase application. No frontend code or live Supabase configuration was changed by this audit.
+
+
+## Live database relationship and constraint validation — 12 December 2026
+
+10. `docs/database-relationship-and-constraint-validation.md`
+   - Revalidates live foreign keys using PostgreSQL catalog definitions, including composite project/folder and tender/folder relationships and indirect subcontractor/variation parent chains.
+   - Records current unique/check constraints relevant to application payload validation.
+   - Flags a likely BOQ folder deletion defect: composite `ON DELETE SET NULL` includes the NOT NULL `project_id` column unless a column list narrows the action.
+   - Records inconsistent folder deletion semantics across Documents, Drawings, Reports, BOQ and Tenders.
+   - Flags the one-row-per-project progress-picture link constraint for business confirmation.
+   - Confirms no schema changes were applied.
+
+**Next blocker:** Complete handler-by-handler UI payload validation and obtain decisions on BOQ folder deletion behavior and progress-picture link cardinality before implementing the persistence adapter or final Storage policies.
