@@ -31,6 +31,7 @@ For UPDATE, the old row must pass `USING` and the new row must pass `WITH CHECK`
 | Role / identity | Project scope | Confirmed authority | Explicit exclusions |
 |---|---|---|---|
 | Super Admin — Anass Shoufi | All projects | All project modules, system administration, employee/account administration, role and project-access administration, security configuration | Tenders still use the explicit tender allow-list and only view/add under the confirmed tender rule |
+| Full ERP Access — Wael, Karim, Shadi | All projects | All operational and commercial ERP modules | No employee/account provisioning, role assignment, project-access administration, or system/security configuration; tender access remains limited to the separate Anass/Wael/Karim allow-list; DELETE remains a separately controlled action |
 | General Manager | All projects | All operational and commercial modules, including Payments and Variations, with applicable workflow approval actions | No employee account provisioning/deactivation, role assignment, project-access administration, or system/security configuration; no tender access by role alone |
 | Project Manager | Assigned projects only (proposed scope) | Not finally approved | No role grants should be seeded yet |
 | Site Engineer | Assigned projects only (proposed scope) | Not finally approved | No role grants should be seeded yet |
@@ -39,7 +40,7 @@ For UPDATE, the old row must pass `USING` and the new row must pass `WITH CHECK`
 | Finance | Project/company scope not finalized | Not finally approved | No role grants should be seeded yet |
 | Read Only | Explicitly assigned projects (proposed) | Not finally approved | No role grants should be seeded yet |
 
-**Important:** No DELETE authority is inferred for General Manager merely from broad operational/commercial access. Define delete operations separately and only where the approved workflow requires them. Super Admin is the system administrator, but tender UPDATE/DELETE remain denied by the specific tender decision unless the owner changes that rule.
+**Important:** No DELETE authority is inferred merely from broad operational/commercial access, including Full ERP Access. Define delete operations separately and only where the approved workflow requires them. Super Admin is the system administrator, but tender UPDATE/DELETE remain denied by the specific tender decision unless the owner changes that rule.
 
 ## 3. Tender exception — company-wide allow-list
 
@@ -56,7 +57,7 @@ The helper `can_access_tender_permission(text)` is intended to accept only `tend
 
 | Table(s) | Module permission namespace | Ownership / RLS predicate |
 |---|---|---|
-| `projects` | `projects.*` | Direct project row; all-project scope for confirmed Super Admin/GM, otherwise approved project assignment and role permission |
+| `projects` | `projects.*` | Direct project row; all-project scope for confirmed Super Admin, Full ERP Access, or separately assigned General Manager; otherwise approved project assignment and role permission |
 | `drawing_folders`, `drawings` | `drawings.*` | Direct `project_id`; drawing row and folder must resolve to same project |
 | `document_folders`, `documents` | `documents.*` | Direct `project_id`; document row and folder must resolve to same project |
 | `boq_folders`, `boq_files` | `boq.*` | Direct `project_id`; BOQ file and folder must resolve to same project |
@@ -128,7 +129,7 @@ Any replacement migration must explicitly drop/replace the named broad policies 
 
 ## 8. Critical implementation blockers
 
-1. Resolve `app_users.role` CHECK constraint. Live values permit `super_admin` and `full_access`; do not assume `full_access = general_manager`.
+1. Keep `full_access` distinct from `general_manager`: the owner confirmed Full ERP Access for Wael, Karim, and Shadi, while Anass is the sole Super Admin. The role catalogue and all-project helper must explicitly recognize `full_access` without granting system administration or automatic tender access.
 2. Approve exact permission grants for Project Manager, Site Engineer, QS/Commercial, Procurement, Finance, and Read Only.
 3. Decide management visibility and whether management records are company-wide or project-scoped. Add canonical UUID assignee/sender/recipient/participant relationships before recipient-specific policies.
 4. Decide weekly report annual recurrence before altering `UNIQUE(project_id, week_number)`.
