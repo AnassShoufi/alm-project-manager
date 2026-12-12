@@ -114,3 +114,16 @@ The policy matrix is a design blueprint, not executable SQL. No RLS policy migra
    - No application code or live Supabase configuration/data was changed.
 
 **Next stage:** Complete the remaining module payload mapping and define the legacy browser-data extraction/import plan. Preserve local backups until imported data and attachment checksums/counts are reconciled. No production cutover should occur before this is tested on a separate test environment.
+
+
+## Remaining module payload and migration audit — 12 December 2026
+
+12. `docs/remaining-module-payload-and-migration-audit.md`
+   - Maps Payments, Weekly Reports and Manpower UI fields to verified database columns.
+   - Records the Subcontractor parent chain and invoice Storage destination; marks full UI payload mapping as pending.
+   - Confirms Equipment, Project Todos, Progress Picture Links and Management table schemas while explicitly preserving unverified frontend mappings as open work.
+   - Defines a non-destructive browser export/import, parent-first loading, checksum verification and reconciliation contract.
+   - Flags the weekly-report annual uniqueness rule, one-link-per-project constraint, equipment status semantics and management identity normalization as unresolved.
+   - No frontend code or live Supabase configuration/data was changed.
+
+**Next stage:** finish handler-level inspection for Subcontractors, Equipment, Project Todos, Progress Picture Links and Management modules; then design a browser export utility that reads localStorage and each IndexedDB store without deleting or modifying source data. Do not implement cloud persistence or production cutover until the security policies and migration tests are approved.
