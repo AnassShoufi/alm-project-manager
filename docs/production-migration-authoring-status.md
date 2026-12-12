@@ -55,7 +55,18 @@ These commits change only the GitHub development branch. They do not change Supa
 
 ## Latest review work — 12 December 2026
 
-6. `supabase/migrations/20261212000600_seed_confirmed_full_access_permissions.sql`\n   - Seeds explicit Full Access CRUD/upload grants for approved operational/commercial modules.\n   - Does not grant project-master deletion, management, system administration or Tenders.\n   - Tenders remain explicit user grants only.\n7. `supabase/migrations/20261212000700_replace_broad_rls_policies.sql`\n   - Requires the audited baseline of exactly 27 public policies and one broad Storage policy; aborts if the baseline differs.\n   - Replaces broad project policies with operation-specific RLS, resolves indirect parent chains, and limits Tenders to explicit SELECT/INSERT.\n   - Restricts Management to Super Admin pending a separate visibility decision.\n   - Replaces broad Storage access with exact metadata-path authorization, including project file CRUD and tender view/create only.\n   - Contains preflight checks for unmatched and duplicate metadata paths.\n   - Draft only; not applied to Supabase.\n8. `docs/rls-parent-relationship-review.md`
+6. `supabase/migrations/20261212000600_seed_confirmed_full_access_permissions.sql`
+   - Seeds explicit Full Access CRUD/upload grants for approved operational/commercial modules.
+   - Does not grant project-master deletion, management, system administration or Tenders.
+   - Tenders remain explicit user grants only.
+7. `supabase/migrations/20261212000700_replace_broad_rls_policies.sql`
+   - Requires the audited baseline of exactly 27 public policies and one broad Storage policy; aborts if the baseline differs.
+   - Replaces broad project policies with operation-specific RLS, resolves indirect parent chains, and limits Tenders to explicit SELECT/INSERT.
+   - Restricts Management to Super Admin pending a separate visibility decision.
+   - Replaces broad Storage access with exact metadata-path authorization, including project file CRUD and tender view/create only.
+   - Contains preflight checks for unmatched and duplicate metadata paths.
+   - Draft only; not applied to Supabase.
+8. `docs/rls-parent-relationship-review.md`
    - Documents verified composite folder/file relationships and indirect project-parent chains.
    - Records management-table identity/scope gaps and the weekly-report unique constraint.
 9. `docs/draft-rls-policy-matrix.md`
