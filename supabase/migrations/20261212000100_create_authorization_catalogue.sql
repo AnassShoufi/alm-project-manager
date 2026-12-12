@@ -1,7 +1,8 @@
 -- ALM ERP production preparation
 -- Additive schema only. This file has NOT been applied to Supabase.
--- No role-to-permission grants are seeded here: only Super Admin and
--- General Manager semantics are confirmed; remaining role matrices need approval.
+-- Confirmed identities: Anass is the sole Super Admin; the three existing
+-- full_access profiles are intended for full operational/commercial ERP access.
+-- Tender access remains a separate explicit user allow-list.
 
 begin;
 
@@ -31,25 +32,29 @@ create table if not exists public.role_permissions (
 
 insert into public.app_roles (role_key, role_name, description, is_system_role)
 values
-  ('super_admin', 'Super Admin', 'System and security administrator; all-project access.', true),
-  ('general_manager', 'General Manager', 'All-project operational and commercial access; no system administration.', true),
+  ('super_admin', 'Super Admin', 'Anass Shoufi only: all-project access and system/security administration.', true),
+  ('full_access', 'Full ERP Access', 'All-project operational and commercial ERP access; no employee, role, project-access, or system/security administration. Tender access remains explicit-user-only.', true),
+  ('general_manager', 'General Manager', 'All-project operational and commercial access; no system administration. Assign only if separately approved.', true),
   ('project_manager', 'Project Manager', 'Project-scoped role; permissions require explicit approval.', false),
   ('site_engineer', 'Site Engineer', 'Project-scoped role; permissions require explicit approval.', false),
   ('qs_commercial', 'QS / Commercial', 'Project-scoped commercial role; permissions require explicit approval.', false),
   ('procurement', 'Procurement', 'Project and tender permissions require explicit approval.', false),
   ('finance', 'Finance', 'Financial permissions require explicit approval.', false),
   ('read_only', 'Read Only', 'Explicitly assigned read-only access.', false)
-on conflict (role_key) do nothing;
+on conflict (role_key) do update
+set role_name = excluded.role_name,
+    description = excluded.description,
+    is_system_role = excluded.is_system_role;
 
 alter table public.app_roles enable row level security;
 alter table public.app_permissions enable row level security;
 alter table public.role_permissions enable row level security;
 
 comment on table public.app_roles is
-  'Canonical role catalogue. Do not assign roles until the approved employee matrix is provisioned.';
+  'Canonical role catalogue. Super Admin is reserved for Anass; full_access is broad operational/commercial access without system administration.';
 comment on table public.app_permissions is
   'Canonical module/action permission catalogue. Permission keys and grants are added in a reviewed follow-up migration.';
 comment on table public.role_permissions is
-  'Role-to-permission mapping. Intentionally unseeded until the detailed matrix is approved.';
+  'Role-to-permission mapping. Populate only from the approved role/action matrix; tender permissions are never granted by role.';
 
 commit;
