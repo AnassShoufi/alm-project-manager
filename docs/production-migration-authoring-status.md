@@ -101,3 +101,16 @@ The policy matrix is a design blueprint, not executable SQL. No RLS policy migra
    - Confirms no schema changes were applied.
 
 **Next blocker:** Complete handler-by-handler UI payload validation and obtain decisions on BOQ folder deletion behavior and progress-picture link cardinality before implementing the persistence adapter or final Storage policies.
+
+
+## Frontend persistence and file-handler audit — 12 December 2026
+
+11. `docs/frontend-persistence-and-file-handler-audit.md`
+   - Inspected `index.html` on `alm-erp-production` (blob SHA `f8a85eddf95c7c2ac9dac6de4529e07c0a5942c6`).
+   - Found browser-local persistence: 51 `localStorage` occurrences and 27 `indexedDB` occurrences.
+   - No Supabase client or Storage upload/download/signed-URL calls were found in this file.
+   - Mapped Documents, Drawings, Reports, BOQ, Variation PDFs, Tender documents, Payment invoices, Subcontractor stage invoices, Weekly Report photos, and company branding assets to their current local storage mechanisms and intended metadata tables.
+   - Identified the key cross-device limitation: IndexedDB/localStorage do not synchronize between user devices/browsers.
+   - No application code or live Supabase configuration/data was changed.
+
+**Next stage:** Complete the remaining module payload mapping and define the legacy browser-data extraction/import plan. Preserve local backups until imported data and attachment checksums/counts are reconciled. No production cutover should occur before this is tested on a separate test environment.
