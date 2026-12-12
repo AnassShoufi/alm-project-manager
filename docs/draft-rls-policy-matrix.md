@@ -110,16 +110,13 @@ The key names above are proposed permission identifiers from the design catalogu
 
 ## 6. Storage policy map — metadata-linked draft authored in migration 007
 
-The schema has `storage_path` columns on documents, drawings, BOQ files, report files, payments, variation payment stages, and tender documents; subcontractor progress stages use `invoice_storage_path`. Legacy file data/IDs remain in some tables.
+The schema has `storage_path` columns on BOQ, Documents, Drawings, Reports, Payments, Variation Payment Stages and Tender Documents; Subcontractor Progress Stages use `invoice_storage_path`.
 
-Before Storage RLS can be safely authored:
-1. Inspect actual live object names in `storage.objects` and compare each with its metadata row.
-2. Confirm the real upload path produced by the current frontend for each module.
-3. Confirm whether progress photos in weekly report JSONB correspond to rows in `project_progress_picture_links` or direct Storage objects.
-4. Establish a migration/compatibility rule for legacy base64/file-ID fields.
-5. Only then enforce bucket, first path segment, owning record, exact path equality, project/tender scope, and operation permission.
+Migration 007 authorizes Storage objects only when the exact object name equals a metadata path and the caller passes the matching module/tender permission. It does not treat a project/folder name prefix as proof of authorization. Preflight aborts if any populated metadata path has no matching `alm-files` object or if a path is duplicated across metadata records.
 
-Do not assume the canonical paths proposed in the architecture document are already used by existing objects.
+File lifecycle is metadata-first: create the metadata row with its final path, upload the object, and verify it. Delete the object before deleting the metadata row. Tender objects are view/create only through explicit grants, including for Super Admin. Legacy folder placeholders under `MANHATTAN/` are Super Admin-only; the unclassified root-level ZIP is denied to everyone until ownership is established.
+
+Weekly-report photo data URLs, company logo and flagship image do not yet have approved metadata destinations and are not covered by the Storage policy. These remain integration blockers.
 
 ## 7. Current live-policy risk
 
@@ -131,14 +128,14 @@ Any replacement migration must explicitly drop/replace the named broad policies 
 
 ## 8. Critical implementation blockers
 
-1. The owner has confirmed role semantics: Anass is the sole Super Admin; Wael, Karim, and Shadi are Full ERP Access users with all-project operational/commercial access including DELETE; only Anass/Wael/Karim have the separate tender view/add allow-list.
-2. Approve exact permission grants for Project Manager, Site Engineer, QS/Commercial, Procurement, Finance, and Read Only.
-3. Decide management visibility and whether management records are company-wide or project-scoped. Add canonical UUID assignee/sender/recipient/participant relationships before recipient-specific policies.
-4. Decide weekly report annual recurrence before altering `UNIQUE(project_id, week_number)`.
-5. Verify existing Storage paths and metadata links from actual objects.
-6. Normalize permission namespace for `report_files`, `project_todos`, and `project_progress_picture_links`.
-7. Test helpers and policies in a disposable Supabase project with anon, inactive, active unassigned, assigned, General Manager, Super Admin, and tender allow-list users.
-8. Ensure policy predicates and helper grants do not expose security catalogue or allow self-escalation.
+1. Approve exact grants for future Project Manager, Site Engineer, QS/Commercial, Procurement, Finance and Read Only roles before seeding them.
+2. Decide Management module visibility and whether tasks, meetings and instructions are company-wide or recipient-specific. Migration 007 currently restricts these records to Super Admin.
+3. Decide weekly-report annual recurrence before altering `UNIQUE(project_id, week_number)`.
+4. Verify production Auth UUIDs for Anass, Wael and Karim before creating explicit tender grants; do not reuse test profile UUIDs.
+5. Apply migrations 001–007 only to an isolated clone of the audited schema/policy/Storage baseline and pass the complete test matrix.
+6. Implement the Supabase Auth/repository/Storage adapter and legacy browser data import before production cutover. The current `index.html` is browser-local and has no Supabase client.
+7. Confirm the project-master deletion restriction: Full Access can delete records within projects, but cannot delete the project master row because it cascades across project data.
+8. Review audit-event triggers, table/function grants and RLS bypass privileges during staging hardening.
 
 ## 9. Required negative and positive security tests
 
