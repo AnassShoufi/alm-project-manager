@@ -223,3 +223,12 @@ Additional completed handoff documents:
 - `docs/frontend-supabase-integration-contract.md`
 
 **Current repository stop point:** ready to prepare an isolated Supabase staging clone and execute the migration/test sequence there. No SQL has been executed against Supabase; no Auth users, live RLS/Storage policies, production data, frontend source, `main`, or deployment were changed. The current frontend is still browser-local, so database security preparation is not equivalent to completing the multi-user ERP integration.
+
+
+## Static consistency review — repository only
+
+- Migration 006 defines 57 permission keys; all 57 keys referenced by migration 007 are present.
+- Migration 006 seeds 54 explicit `full_access` grants. The only defined but ungranted keys are `projects.delete` and the two tender permissions; Tenders require per-user grants.
+- Migration 007 contains 101 policy definitions, including 4 Storage operation policies. The three tender tables have SELECT/INSERT policies only; no tender UPDATE/DELETE policy is created.
+- The migration preflight requires the audited 27-policy public baseline and the single broad `alm-files` policy, then checks populated metadata path matches and duplicate paths.
+- The SQL received static text/consistency checks only. It has not been parsed or executed by a PostgreSQL engine, and it has not been tested against a database. Disposable-clone execution remains mandatory.
