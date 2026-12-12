@@ -143,3 +143,18 @@ The policy matrix is a design blueprint, not executable SQL. No RLS policy migra
    - No frontend code or live Supabase configuration/data was changed.
 
 **Next combined stage:** audit the remaining project-level Tasks/Meetings modules and tender/BOQ/document/drawing/report file metadata handlers against the live schema; inspect all known IndexedDB database names and store key schemas against the Phase 5 allowlist; then prepare a migration field dictionary and exception matrix. Keep all work on `alm-erp-production` and do not apply DDL/DML or deploy.
+
+
+## Multi-module field dictionary and migration exception audit — 12 December 2026
+
+14. `docs/multi-module-field-dictionary-and-migration-exceptions.md`
+   - Inspected Documents, Drawings, Reports, BOQ and Tenders handlers and compared their fields with live PostgreSQL column names/nullability.
+   - Verified exactly five literal IndexedDB database opens in the inspected frontend, all version 1; each uses one `files` object store with keyPath `id`. The Phase 5 backup allowlist matches these five names.
+   - Mapped file metadata to documents/drawings/report_files/boq_files/tender_documents and their folder tables; identified where legacy IDs need a ledger because a target table lacks a legacy ID column.
+   - Audited management task, meeting and instruction payloads against live schema, including required fields and recipient child rows.
+   - Recorded reminder selector as browser-local preference, not shared meeting data.
+   - Added a 12-item exception matrix covering missing/orphan files, cross-profile duplicate IDs, missing required fields, folder hierarchy defects, identity mapping and backup completeness.
+   - Ran only a read-only `information_schema.columns` query against Supabase. No data/schema/policy/storage/auth changes.
+   - No frontend code changed.
+
+**Next combined stage:** inspect the exact remaining source handlers for Payment invoice and Variation stage file lifecycle and compare every payload against the database constraints; produce the complete migration dependency/ordering graph and an executable-but-not-run validation checklist. Then pause for review before any application-code or database changes.
