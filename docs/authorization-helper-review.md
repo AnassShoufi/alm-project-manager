@@ -51,7 +51,7 @@ The owner has confirmed that `full_access` is the separate Full ERP Access role 
 12. Authenticated caller can execute intended helpers; anon/PUBLIC cannot.
 13. RLS evaluation does not recurse and helper ownership does not expose arbitrary profile/project rows.
 
-## Not covered by this migration
+## Confirmed role grants and policy replacement drafts\n\n- Migration 006 seeds explicit CRUD/upload permissions for the approved Full ERP Access operational/commercial modules, including Project To-Dos and Progress Picture Links. It does not grant project-master DELETE, Management, system administration or Tenders.\n- Migration 007 replaces the 27 audited broad public policies with operation-specific project and tender policies, adds Super Admin-only management access pending a visibility decision, and applies exact metadata-path Storage authorization.\n- Tender access remains explicit-user-only for Anass, Wael and Karim, view/create only; Shadi receives no tender access.\n- Storage upload requires the metadata row and exact path to exist first. Storage deletion must occur before metadata deletion.\n- The current app frontend is not connected to Supabase; the policy migrations alone do not complete the ERP integration.\n\n## Not covered by this migration
 
 - It does not replace existing broad RLS policies.
 - It does not create role permission seed rows.
@@ -60,4 +60,4 @@ The owner has confirmed that `full_access` is the separate Full ERP Access role 
 - It does not change SQL table grants.
 - It does not apply any change to the connected Supabase project.
 
-Do not proceed to policy replacement until role semantics, module permission grants, exact parent relationships and disposable-environment tests are approved.
+Migrations 006–007 now draft the role grants and policy replacement, but they must not be applied until an isolated clone passes the complete test matrix. The live role CHECK constraint still allows only `super_admin` and `full_access`; General Manager is not currently assignable. The frontend remains browser-local and must be integrated separately.
