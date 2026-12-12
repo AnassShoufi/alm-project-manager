@@ -127,3 +127,19 @@ The policy matrix is a design blueprint, not executable SQL. No RLS policy migra
    - No frontend code or live Supabase configuration/data was changed.
 
 **Next stage:** finish handler-level inspection for Subcontractors, Equipment, Project Todos, Progress Picture Links and Management modules; then design a browser export utility that reads localStorage and each IndexedDB store without deleting or modifying source data. Do not implement cloud persistence or production cutover until the security policies and migration tests are approved.
+
+
+## Combined module and browser migration readiness audit — 12 December 2026
+
+13. `docs/combined-module-and-browser-migration-readiness-audit.md`
+   - Completed handler-level mapping for nested Subcontractor → Work Item → Progress Stage payloads and invoice file data.
+   - Completed Equipment mapping, explicitly preserving separate `status` and `deployment_status`.
+   - Identified the actual project To-Do collection as `project.todoList[]` and mapped its fields.
+   - Confirmed Progress Pictures is a single Google Drive folder URL per project in the current UI.
+   - Documented Management Tasks/Meetings/Instructions localStorage collections and parent/recipient normalization constraints.
+   - Discovered and reviewed the existing Phase 5 full browser backup/restore utility. It exports ALM-prefixed localStorage and allowlisted IndexedDB stores, packs Blob/File values as base64, validates backup format and supports local restore.
+   - Documented why the existing utility is local disaster recovery rather than a Supabase migration tool: no UUID mapping, relational import, Storage upload, cryptographic file manifest, or multi-device completeness proof.
+   - Proposed staged source capture, normalization, attachment staging, idempotent import and reconciliation workflow.
+   - No frontend code or live Supabase configuration/data was changed.
+
+**Next combined stage:** audit the remaining project-level Tasks/Meetings modules and tender/BOQ/document/drawing/report file metadata handlers against the live schema; inspect all known IndexedDB database names and store key schemas against the Phase 5 allowlist; then prepare a migration field dictionary and exception matrix. Keep all work on `alm-erp-production` and do not apply DDL/DML or deploy.
