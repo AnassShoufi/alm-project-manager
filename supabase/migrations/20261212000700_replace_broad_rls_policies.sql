@@ -698,7 +698,8 @@ stable
 security definer
 set search_path = ''
 as $function$
-  select exists (
+  select p_object_name like 'MANHATTAN/%'
+  and exists (
     select 1 from public.app_users au
     where au.user_id = (select auth.uid())
       and au.is_active is true
