@@ -100,7 +100,9 @@ For each module, implement separate policies and test cases:
 | Manpower | `manpower.view` | `manpower.create` | `manpower.edit` | `manpower.delete` | Not currently defined |
 | Payments | `payments.view` | `payments.create` | `payments.edit` | `payments.delete` | `payments.approve` |
 | Variations | `variations.view` | `variations.create` | `variations.edit` | `variations.delete` | `variations.approve` |
-| Subcontractors | `subcontractors.view` | `subcontractors.create` | `subcontractors.edit` | `subcontractors.delete` | Not currently defined |\n| Project To-Dos | `project_todos.view` | `project_todos.create` | `project_todos.edit` | `project_todos.delete` | Not currently defined |\n| Progress Picture Links | `progress_pictures.view` | `progress_pictures.create` | `progress_pictures.edit` | `progress_pictures.delete` | Not currently defined |
+| Subcontractors | `subcontractors.view` | `subcontractors.create` | `subcontractors.edit` | `subcontractors.delete` | Not currently defined |
+| Project To-Dos | `project_todos.view` | `project_todos.create` | `project_todos.edit` | `project_todos.delete` | Not currently defined |
+| Progress Picture Links | `progress_pictures.view` | `progress_pictures.create` | `progress_pictures.edit` | `progress_pictures.delete` | Not currently defined |
 | Tenders | Explicit grant only | Explicit grant only | Deny | Deny | Not currently defined |
 | Management | `management.view` subject to identity/visibility rule | `management.tasks.manage` / `management.instructions.issue` / `management.meetings.manage` as applicable | Separate approved workflow | Not approved | Not currently defined |
 
