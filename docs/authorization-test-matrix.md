@@ -77,7 +77,7 @@ Management access is deliberately Super Admin-only in the draft policy migration
 - Legacy MANHATTAN folder-placeholder objects are Super Admin-only; the unclassified root-level ZIP is denied to everyone until its owner and metadata relationship are established.
 - Storage UPDATE/DELETE is denied for tender objects, including for Anass.
 - Ordinary users cannot INSERT/UPDATE/DELETE audit rows directly.
-- Users cannot self-grant permissions, change their own role, activate their own account, or assign themselves projects.
+- Users cannot self-grant permissions, change their own role, activate their own account, or assign themselves projects.\n- Parent deletion workflows must remove all linked Storage objects before deleting project/subcontractor/variation parents that cascade to child metadata; orphaned objects must be detected and reconciled.
 
 ## 5. Storage lifecycle tests
 
