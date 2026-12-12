@@ -99,7 +99,7 @@ as $function$
     from public.app_users au
     where au.user_id = (select auth.uid())
       and au.is_active is true
-      and au.role in ('super_admin', 'general_manager')
+      and au.role in ('super_admin', 'full_access', 'general_manager')
   )
   or exists (
     select 1
@@ -157,9 +157,9 @@ grant execute on function public.can_access_project_permission(uuid, text) to au
 grant execute on function public.can_access_tender_permission(text) to authenticated;
 
 comment on function public.has_permission(text) is
-  'Checks active-user role permissions and explicit user grants. Tender permissions are explicit-user-only and never inherited from Super Admin or General Manager role.';
+  'Checks active-user role permissions and explicit user grants. Tender permissions are explicit-user-only and never inherited from any role, including Super Admin.';
 comment on function public.has_project_access(uuid) is
-  'Allows active Super Admin/General Manager all-project scope or an active, unexpired explicit project assignment.';
+  'Allows active Super Admin, full_access, or General Manager users all-project scope, or an active, unexpired explicit project assignment.';
 comment on function public.can_access_tender_permission(text) is
   'Tender allow-list gate: only explicit, unexpired user grants for tenders.view or tenders.create qualify.';
 
