@@ -191,12 +191,12 @@ The policy matrix is a design blueprint, not executable SQL. No RLS policy migra
 
 The earlier status entries above are historical snapshots. The following two migrations have since been authored and committed on `alm-erp-production`:
 
-18. `supabase/migrations/20261212000600_seed_confirmed_full_access_permissions.sql`
+- `supabase/migrations/20261212000600_seed_confirmed_full_access_permissions.sql`
    - Seeds explicit CRUD/upload permissions for Full Access across the approved operational/commercial modules, including To-Dos and Progress Picture Links.
    - Does not grant project-master DELETE, Management, system/security administration or Tenders.
    - Tenders are not role-seeded; explicit user grants are still required for Anass, Wael and Karim.
 
-19. `supabase/migrations/20261212000700_replace_broad_rls_policies.sql`
+- `supabase/migrations/20261212000700_replace_broad_rls_policies.sql`
    - Preflights the exact audited baseline: 27 public policies and one broad `alm-files` Storage policy.
    - Replaces broad active-user access with operation-specific RLS for direct project tables and indirect subcontractor/variation parent chains.
    - Tenders are explicit-user SELECT/INSERT only; UPDATE/DELETE are denied even for Super Admin.
