@@ -76,3 +76,15 @@ The policy matrix is a design blueprint, not executable SQL. No RLS policy migra
    - Finds no current weekly-report project/week pair spanning multiple ISO years; this does not settle the future annual recurrence rule.
 
 **Next blocker:** Storage policy SQL must not be authored against the proposed canonical paths until the frontend upload handlers and all module-specific legacy paths are inventoried and a safe compatibility/migration plan is approved. The live broad Storage policy remains unchanged and remains a security blocker.
+
+
+## Frontend persistence audit — 12 December 2026
+
+9. `docs/frontend-storage-handler-audit.md`
+   - Audits the current `index.html` frontend on `alm-erp-production`.
+   - Finds no Supabase client/API/Storage integration in the audited frontend.
+   - Confirms primary project and several module metadata families remain in browser localStorage, while documents, drawings, reports, variation/payment-stage PDFs and tender binaries use five separate IndexedDB databases.
+   - Identifies BOQ data-URL embedding, browser-local identity checks, split metadata/file lifecycle, and orphan/partial-delete risks.
+   - Recommends an adapter-based migration that preserves the UI, maps exact metadata relationships, and links private Storage objects to authorized metadata records.
+
+**Next blocker:** Do not draft final Storage path policies or change frontend persistence until the exact module payload-to-column mapping, foreign-key chains, and legacy browser-file import/verification process have been reconciled. The current frontend is not yet a multi-user Supabase application. No frontend code or live Supabase configuration was changed by this audit.
