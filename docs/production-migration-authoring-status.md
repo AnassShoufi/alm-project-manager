@@ -55,10 +55,10 @@ These commits change only the GitHub development branch. They do not change Supa
 
 ## Latest review work — 12 December 2026
 
-6. `docs/rls-parent-relationship-review.md`
+6. `supabase/migrations/20261212000600_seed_confirmed_full_access_permissions.sql`\n   - Seeds explicit Full Access CRUD/upload grants for approved operational/commercial modules.\n   - Does not grant project-master deletion, management, system administration or Tenders.\n   - Tenders remain explicit user grants only.\n7. `supabase/migrations/20261212000700_replace_broad_rls_policies.sql`\n   - Requires the audited baseline of exactly 27 public policies and one broad Storage policy; aborts if the baseline differs.\n   - Replaces broad project policies with operation-specific RLS, resolves indirect parent chains, and limits Tenders to explicit SELECT/INSERT.\n   - Restricts Management to Super Admin pending a separate visibility decision.\n   - Replaces broad Storage access with exact metadata-path authorization, including project file CRUD and tender view/create only.\n   - Contains preflight checks for unmatched and duplicate metadata paths.\n   - Draft only; not applied to Supabase.\n8. `docs/rls-parent-relationship-review.md`
    - Documents verified composite folder/file relationships and indirect project-parent chains.
    - Records management-table identity/scope gaps and the weekly-report unique constraint.
-7. `docs/draft-rls-policy-matrix.md`
+9. `docs/draft-rls-policy-matrix.md`
    - Maps tables to module permission namespaces and row ownership predicates.
    - Defines SELECT/INSERT/UPDATE/DELETE and approval gates separately.
    - Records confirmed Super Admin, General Manager, and restricted tender rules.
@@ -68,7 +68,7 @@ The policy matrix is a design blueprint, not executable SQL. No RLS policy migra
 
 ## Latest read-only readiness audit — 12 December 2026
 
-8. `docs/live-storage-and-identity-readiness-audit.md`
+10. `docs/live-storage-and-identity-readiness-audit.md`
    - Records current active profile role distribution without treating test UUIDs as production identities.
    - Audits the 9 current `alm-files` objects and confirms that existing paths use legacy `MANHATTAN/...` naming, not the proposed UUID-first convention.
    - Confirms the 5 populated BOQ/report metadata paths align with the observed legacy path style.
@@ -80,7 +80,7 @@ The policy matrix is a design blueprint, not executable SQL. No RLS policy migra
 
 ## Frontend persistence audit — 12 December 2026
 
-9. `docs/frontend-storage-handler-audit.md`
+11. `docs/frontend-storage-handler-audit.md`
    - Audits the current `index.html` frontend on `alm-erp-production`.
    - Finds no Supabase client/API/Storage integration in the audited frontend.
    - Confirms primary project and several module metadata families remain in browser localStorage, while documents, drawings, reports, variation/payment-stage PDFs and tender binaries use five separate IndexedDB databases.
@@ -92,7 +92,7 @@ The policy matrix is a design blueprint, not executable SQL. No RLS policy migra
 
 ## Live database relationship and constraint validation — 12 December 2026
 
-10. `docs/database-relationship-and-constraint-validation.md`
+12. `docs/database-relationship-and-constraint-validation.md`
    - Revalidates live foreign keys using PostgreSQL catalog definitions, including composite project/folder and tender/folder relationships and indirect subcontractor/variation parent chains.
    - Records current unique/check constraints relevant to application payload validation.
    - Flags a likely BOQ folder deletion defect: composite `ON DELETE SET NULL` includes the NOT NULL `project_id` column unless a column list narrows the action.
@@ -105,7 +105,7 @@ The policy matrix is a design blueprint, not executable SQL. No RLS policy migra
 
 ## Frontend persistence and file-handler audit — 12 December 2026
 
-11. `docs/frontend-persistence-and-file-handler-audit.md`
+13. `docs/frontend-persistence-and-file-handler-audit.md`
    - Inspected `index.html` on `alm-erp-production` (blob SHA `f8a85eddf95c7c2ac9dac6de4529e07c0a5942c6`).
    - Found browser-local persistence: 51 `localStorage` occurrences and 27 `indexedDB` occurrences.
    - No Supabase client or Storage upload/download/signed-URL calls were found in this file.
@@ -118,7 +118,7 @@ The policy matrix is a design blueprint, not executable SQL. No RLS policy migra
 
 ## Remaining module payload and migration audit — 12 December 2026
 
-12. `docs/remaining-module-payload-and-migration-audit.md`
+14. `docs/remaining-module-payload-and-migration-audit.md`
    - Maps Payments, Weekly Reports and Manpower UI fields to verified database columns.
    - Records the Subcontractor parent chain and invoice Storage destination; marks full UI payload mapping as pending.
    - Confirms Equipment, Project Todos, Progress Picture Links and Management table schemas while explicitly preserving unverified frontend mappings as open work.
@@ -131,7 +131,7 @@ The policy matrix is a design blueprint, not executable SQL. No RLS policy migra
 
 ## Combined module and browser migration readiness audit — 12 December 2026
 
-13. `docs/combined-module-and-browser-migration-readiness-audit.md`
+15. `docs/combined-module-and-browser-migration-readiness-audit.md`
    - Completed handler-level mapping for nested Subcontractor → Work Item → Progress Stage payloads and invoice file data.
    - Completed Equipment mapping, explicitly preserving separate `status` and `deployment_status`.
    - Identified the actual project To-Do collection as `project.todoList[]` and mapped its fields.
@@ -147,7 +147,7 @@ The policy matrix is a design blueprint, not executable SQL. No RLS policy migra
 
 ## Multi-module field dictionary and migration exception audit — 12 December 2026
 
-14. `docs/multi-module-field-dictionary-and-migration-exceptions.md`
+16. `docs/multi-module-field-dictionary-and-migration-exceptions.md`
    - Inspected Documents, Drawings, Reports, BOQ and Tenders handlers and compared their fields with live PostgreSQL column names/nullability.
    - Verified exactly five literal IndexedDB database opens in the inspected frontend, all version 1; each uses one `files` object store with keyPath `id`. The Phase 5 backup allowlist matches these five names.
    - Mapped file metadata to documents/drawings/report_files/boq_files/tender_documents and their folder tables; identified where legacy IDs need a ledger because a target table lacks a legacy ID column.
@@ -162,7 +162,7 @@ The policy matrix is a design blueprint, not executable SQL. No RLS policy migra
 
 ## Financial attachment and pre-import validation audit — 12 December 2026
 
-15. `docs/financial-attachment-migration-and-preimport-validation.md`
+17. `docs/financial-attachment-migration-and-preimport-validation.md`
    - Inspected Payments invoice data-URL upload/replace/view/download lifecycle and mapped payment fields to live `payments` columns.
    - Inspected Variation payment-stage PDF lifecycle and mapped nested stage fields to `variation_payment_stages`.
    - Recorded current payable/balance calculations as frontend behavior requiring an authoritative server-side implementation; no database-generated invariant was assumed.
@@ -172,3 +172,15 @@ The policy matrix is a design blueprint, not executable SQL. No RLS policy migra
    - No live data/schema/policy/Auth/Storage changes and no frontend code changes.
 
 **Next stage:** prepare a formal pre-production test plan and migration runbook with rollback, cutover gates, role-based negative tests, and a staged pilot on a separate test environment. Do not perform any import, policy replacement, or frontend integration until explicitly approved.
+
+
+## Latest authorization implementation preparation — 12 December 2026
+
+18. `docs/authorization-test-matrix.md`
+   - Defines positive/negative tests for all four named users, anonymous/inactive users, project scope, management, tender and Storage paths.
+19. `docs/supabase-staging-application-runbook.md`
+   - Defines the isolated-clone migration order, staging test sequence, production preconditions and rollback boundary.
+20. `docs/frontend-supabase-integration-contract.md`
+   - Records the current browser-local persistence blocker and the incremental Auth/repository/Storage integration contract.
+
+**Current stop point:** repository preparation is complete enough to begin a dedicated Supabase staging setup. No SQL has been executed, no Auth users/grants were changed, and no production deployment or frontend changes were made.
