@@ -759,10 +759,7 @@ for insert to authenticated
 with check (
   bucket_id = 'alm-files'
   and (
-    (
-      public.is_superadmin_non_tender_storage_path(name)
-    )
-    or exists (select 1 from public.boq_files x where x.storage_path = name and public.can_access_project_permission(x.project_id, 'boq.upload'))
+    exists (select 1 from public.boq_files x where x.storage_path = name and public.can_access_project_permission(x.project_id, 'boq.upload'))
     or exists (select 1 from public.documents x where x.storage_path = name and public.can_access_project_permission(x.project_id, 'documents.upload'))
     or exists (select 1 from public.drawings x where x.storage_path = name and public.can_access_project_permission(x.project_id, 'drawings.upload'))
     or exists (select 1 from public.report_files x where x.storage_path = name and public.can_access_project_permission(x.project_id, 'weekly_reports.upload'))
