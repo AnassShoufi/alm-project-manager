@@ -11,6 +11,8 @@ begin;
 do $preflight$
 declare
   v_count integer;
+  v_unmatched integer;
+  v_duplicate integer;
 begin
   select count(*) into v_count
   from pg_policies
@@ -95,6 +97,45 @@ begin
      or to_regprocedure('public.can_access_tender_permission(text)') is null
      or to_regprocedure('public.has_role(text)') is null then
     raise exception 'RLS preflight stopped: required authorization helpers are missing';
+  end if;
+
+  -- Every populated metadata path must resolve to an existing private-bucket object.
+  with paths as (
+    select storage_path as object_name from public.boq_files where storage_path is not null
+    union all select storage_path from public.documents where storage_path is not null
+    union all select storage_path from public.drawings where storage_path is not null
+    union all select storage_path from public.report_files where storage_path is not null
+    union all select storage_path from public.payments where storage_path is not null
+    union all select storage_path from public.variation_payment_stages where storage_path is not null
+    union all select invoice_storage_path from public.subcontractor_progress_stages where invoice_storage_path is not null
+    union all select storage_path from public.tender_documents where storage_path is not null
+  )
+  select count(*) into v_unmatched
+  from paths p
+  where not exists (
+    select 1 from storage.objects o
+    where o.bucket_id = 'alm-files' and o.name = p.object_name
+  );
+  if v_unmatched > 0 then
+    raise exception 'Storage preflight stopped: % metadata paths do not match an alm-files object', v_unmatched;
+  end if;
+
+  with paths as (
+    select storage_path as object_name from public.boq_files where storage_path is not null
+    union all select storage_path from public.documents where storage_path is not null
+    union all select storage_path from public.drawings where storage_path is not null
+    union all select storage_path from public.report_files where storage_path is not null
+    union all select storage_path from public.payments where storage_path is not null
+    union all select storage_path from public.variation_payment_stages where storage_path is not null
+    union all select invoice_storage_path from public.subcontractor_progress_stages where invoice_storage_path is not null
+    union all select storage_path from public.tender_documents where storage_path is not null
+  )
+  select count(*) into v_duplicate
+  from (
+    select object_name from paths group by object_name having count(*) > 1
+  ) d;
+  if v_duplicate > 0 then
+    raise exception 'Storage preflight stopped: % metadata object paths are duplicated across records', v_duplicate;
   end if;
 end
 $preflight$;
@@ -648,6 +689,30 @@ begin
 end
 $participants$;
 
+-- Narrow SECURITY DEFINER helper prevents RLS-hidden tender metadata from being
+-- mistaken for a non-tender object by the Super Admin Storage policy.
+create or replace function public.is_superadmin_non_tender_storage_path(p_object_name text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $function$
+  select exists (
+    select 1 from public.app_users au
+    where au.user_id = (select auth.uid())
+      and au.is_active is true
+      and au.role = 'super_admin'
+  )
+  and not exists (
+    select 1 from public.tender_documents td
+    where td.storage_path = p_object_name
+  );
+$function$;
+
+revoke all on function public.is_superadmin_non_tender_storage_path(text) from public, anon;
+grant execute on function public.is_superadmin_non_tender_storage_path(text) to authenticated;
+
 -- Exact metadata-path Storage authorization.
 -- The metadata row must be created first with its final storage_path; upload second.
 -- Delete the Storage object before deleting its metadata row.
@@ -662,11 +727,7 @@ using (
   bucket_id = 'alm-files'
   and (
     (
-      public.has_role('super_admin')
-      and not exists (
-        select 1 from public.tender_documents td
-        where td.storage_path = name
-      )
+      public.is_superadmin_non_tender_storage_path(name)
     )
     or exists (select 1 from public.boq_files x where x.storage_path = name and public.can_access_project_permission(x.project_id, 'boq.view'))
     or exists (select 1 from public.documents x where x.storage_path = name and public.can_access_project_permission(x.project_id, 'documents.view'))
@@ -698,8 +759,7 @@ with check (
   bucket_id = 'alm-files'
   and (
     (
-      public.has_role('super_admin')
-      and not exists (select 1 from public.tender_documents td where td.storage_path = name)
+      public.is_superadmin_non_tender_storage_path(name)
     )
     or exists (select 1 from public.boq_files x where x.storage_path = name and public.can_access_project_permission(x.project_id, 'boq.upload'))
     or exists (select 1 from public.documents x where x.storage_path = name and public.can_access_project_permission(x.project_id, 'documents.upload'))
@@ -731,8 +791,7 @@ using (
   bucket_id = 'alm-files'
   and (
     (
-      public.has_role('super_admin')
-      and not exists (select 1 from public.tender_documents td where td.storage_path = name)
+      public.is_superadmin_non_tender_storage_path(name)
     )
     or exists (select 1 from public.boq_files x where x.storage_path = name and public.can_access_project_permission(x.project_id, 'boq.edit'))
     or exists (select 1 from public.documents x where x.storage_path = name and public.can_access_project_permission(x.project_id, 'documents.edit'))
@@ -756,8 +815,7 @@ with check (
   bucket_id = 'alm-files'
   and (
     (
-      public.has_role('super_admin')
-      and not exists (select 1 from public.tender_documents td where td.storage_path = name)
+      public.is_superadmin_non_tender_storage_path(name)
     )
     or exists (select 1 from public.boq_files x where x.storage_path = name and public.can_access_project_permission(x.project_id, 'boq.edit'))
     or exists (select 1 from public.documents x where x.storage_path = name and public.can_access_project_permission(x.project_id, 'documents.edit'))
@@ -784,8 +842,7 @@ using (
   bucket_id = 'alm-files'
   and (
     (
-      public.has_role('super_admin')
-      and not exists (select 1 from public.tender_documents td where td.storage_path = name)
+      public.is_superadmin_non_tender_storage_path(name)
     )
     or exists (select 1 from public.boq_files x where x.storage_path = name and public.can_access_project_permission(x.project_id, 'boq.delete'))
     or exists (select 1 from public.documents x where x.storage_path = name and public.can_access_project_permission(x.project_id, 'documents.delete'))
