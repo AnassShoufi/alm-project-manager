@@ -73,7 +73,8 @@ Management access is deliberately Super Admin-only in the draft policy migration
 - A child row cannot be attached to a parent in another project.
 - Subcontractor work items and stages must resolve through the actual subcontractor parent chain.
 - Variation payment stages must resolve through the actual variation parent chain.
-- A file with a forged path, mismatched metadata path, unrecognized object name or cross-project parent is denied.\n- Storage INSERT without a matching metadata row is denied, including for Super Admin.
+- A file with a forged path, mismatched metadata path, unrecognized object name or cross-project parent is denied.
+- Storage INSERT without a matching metadata row is denied, including for Super Admin.
 - Legacy MANHATTAN folder-placeholder objects are Super Admin-only; the unclassified root-level ZIP is denied to everyone until its owner and metadata relationship are established.
 - Storage UPDATE/DELETE is denied for tender objects, including for Anass.
 - Ordinary users cannot INSERT/UPDATE/DELETE audit rows directly.
