@@ -52,3 +52,16 @@ The current database has broad `FOR ALL` policies on most business tables and on
 ## Safety boundary
 
 These commits change only the GitHub development branch. They do not change Supabase schema, RLS, Storage, Auth users, production data, the `main` branch, or the live GitHub Pages deployment. Applying any SQL requires separate explicit approval.
+
+## Latest review work — 12 December 2026
+
+6. `docs/rls-parent-relationship-review.md`
+   - Documents verified composite folder/file relationships and indirect project-parent chains.
+   - Records management-table identity/scope gaps and the weekly-report unique constraint.
+7. `docs/draft-rls-policy-matrix.md`
+   - Maps tables to module permission namespaces and row ownership predicates.
+   - Defines SELECT/INSERT/UPDATE/DELETE and approval gates separately.
+   - Records confirmed Super Admin, General Manager, and restricted tender rules.
+   - Explicitly leaves unapproved role grants unset and lists implementation blockers.
+
+The policy matrix is a design blueprint, not executable SQL. No RLS policy migration has been authored or applied. The current broad permissive policies remain live and are a production security blocker. PostgreSQL permissive policies combine using OR, so narrower permissive policies cannot safely be added alongside the existing broad policies as a substitute for replacing them.
