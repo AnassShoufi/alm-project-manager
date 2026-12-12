@@ -31,7 +31,7 @@ For UPDATE, the old row must pass `USING` and the new row must pass `WITH CHECK`
 | Role / identity | Project scope | Confirmed authority | Explicit exclusions |
 |---|---|---|---|
 | Super Admin — Anass Shoufi | All projects | All project modules, system administration, employee/account administration, role and project-access administration, security configuration | Tenders still use the explicit tender allow-list and only view/add under the confirmed tender rule |
-| Full ERP Access — Wael, Karim, Shadi | All projects | All operational and commercial ERP modules | No employee/account provisioning, role assignment, project-access administration, or system/security configuration; tender access remains limited to the separate Anass/Wael/Karim allow-list; DELETE remains a separately controlled action |
+| Full ERP Access — Wael, Karim, Shadi | All projects | All operational and commercial ERP modules, including create, view, edit, and delete of records and associated files wherever those module actions are supported | No employee/account provisioning, role assignment, project-access administration, or system/security configuration; tender access remains limited to the separate Anass/Wael/Karim allow-list |
 | General Manager | All projects | All operational and commercial modules, including Payments and Variations, with applicable workflow approval actions | No employee account provisioning/deactivation, role assignment, project-access administration, or system/security configuration; no tender access by role alone |
 | Project Manager | Assigned projects only (proposed scope) | Not finally approved | No role grants should be seeded yet |
 | Site Engineer | Assigned projects only (proposed scope) | Not finally approved | No role grants should be seeded yet |
@@ -40,7 +40,7 @@ For UPDATE, the old row must pass `USING` and the new row must pass `WITH CHECK`
 | Finance | Project/company scope not finalized | Not finally approved | No role grants should be seeded yet |
 | Read Only | Explicitly assigned projects (proposed) | Not finally approved | No role grants should be seeded yet |
 
-**Important:** No DELETE authority is inferred merely from broad operational/commercial access, including Full ERP Access. Define delete operations separately and only where the approved workflow requires them. Super Admin is the system administrator, but tender UPDATE/DELETE remain denied by the specific tender decision unless the owner changes that rule.
+**Important:** Full ERP Access explicitly includes DELETE for operational and commercial module records and associated files, subject to the module's ownership, parent-record, and project-scope checks. Do not extend this authority to user/security administration tables or to Tenders. The tender-specific denial of UPDATE/DELETE applies to everyone, including Super Admin, unless the owner changes that rule.
 
 ## 3. Tender exception — company-wide allow-list
 
@@ -49,7 +49,7 @@ Tenders are not project-scoped. Only Anass Shoufi, Wael, and Karim may have:
 - INSERT on those tables for adding tenders, folders, and documents.
 - Authorized download/upload of tender files, subject to matching metadata and Storage paths.
 
-No UPDATE or DELETE is allowed under the current decision, including for Super Admin. General Manager and all other employees receive no tender access by role alone. The allow-list must use verified production Auth UUIDs, not display names or the test account UUIDs. Wael and Karim receive no other permission from tender membership.
+No UPDATE or DELETE is allowed under the current decision, including for Super Admin. General Manager, Shadi, and all other employees receive no tender access by role alone. The allow-list must use verified production Auth UUIDs, not display names or the test account UUIDs. Wael and Karim receive no other permission from tender membership.
 
 The helper `can_access_tender_permission(text)` is intended to accept only `tenders.view` and `tenders.create`, with explicit user grants. Confirm actual helper behavior in a disposable database before relying on it.
 
@@ -104,7 +104,9 @@ For each module, implement separate policies and test cases:
 | Tenders | Explicit grant only | Explicit grant only | Deny | Deny | Not currently defined |
 | Management | `management.view` subject to identity/visibility rule | `management.tasks.manage` / `management.instructions.issue` / `management.meetings.manage` as applicable | Separate approved workflow | Not approved | Not currently defined |
 
-The key names above are proposed permission identifiers from the design catalogue. They are not a grant matrix. In particular, no role_permissions rows should be seeded for the unapproved roles yet.
+For Full ERP Access, the eventual role-permission seed must include the approved view/create/edit/delete actions for every operational and commercial module in scope. This is a confirmed role decision, not evidence that those grants have already been seeded or enforced. Tender permissions remain separate explicit user grants and must not be inherited from Full ERP Access.
+
+The key names above are proposed permission identifiers from the design catalogue. They are not a grant matrix. No role_permissions rows should be seeded for the unapproved roles yet.
 
 ## 6. Storage policy map — not ready for implementation
 
@@ -129,7 +131,7 @@ Any replacement migration must explicitly drop/replace the named broad policies 
 
 ## 8. Critical implementation blockers
 
-1. Keep `full_access` distinct from `general_manager`: the owner confirmed Full ERP Access for Wael, Karim, and Shadi, while Anass is the sole Super Admin. The role catalogue and all-project helper must explicitly recognize `full_access` without granting system administration or automatic tender access.
+1. The owner has confirmed role semantics: Anass is the sole Super Admin; Wael, Karim, and Shadi are Full ERP Access users with all-project operational/commercial access including DELETE; only Anass/Wael/Karim have the separate tender view/add allow-list.
 2. Approve exact permission grants for Project Manager, Site Engineer, QS/Commercial, Procurement, Finance, and Read Only.
 3. Decide management visibility and whether management records are company-wide or project-scoped. Add canonical UUID assignee/sender/recipient/participant relationships before recipient-specific policies.
 4. Decide weekly report annual recurrence before altering `UNIQUE(project_id, week_number)`.
@@ -146,9 +148,11 @@ Any replacement migration must explicitly drop/replace the named broad policies 
 - Folder/file project mismatch is rejected even if a folder ID is supplied by the client.
 - Unassigned active user cannot access project rows merely by knowing UUIDs.
 - Inactive user cannot access rows or Storage objects.
+- Full ERP Access users Wael, Karim, and Shadi can SELECT/INSERT/UPDATE/DELETE operational and commercial records and associated files across projects, subject to module ownership and parent-chain integrity.
+- Full ERP Access users cannot administer employee identities, roles, project access, or system/security configuration.
 - General Manager can access all operational/commercial project data and execute approved approval transitions, but cannot manage employee identities, roles, project access, or security settings.
 - Super Admin can administer users and project access.
-- Only the three verified tender UUIDs can view/add tender rows/files; all users, including Super Admin and General Manager by role alone, are denied tender update/delete.
+- Only the three verified tender UUIDs can view/add tender rows/files; all users, including Super Admin and General Manager by role alone, are denied tender update/delete. Shadi is denied all tender access.
 - Wael/Karim tender grants do not authorize any project data.
 - App users cannot write audit rows or modify/delete existing audit rows.
 - Storage access is denied if the path does not exactly match an authorized database record.
