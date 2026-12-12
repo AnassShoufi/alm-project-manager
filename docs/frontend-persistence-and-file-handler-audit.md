@@ -72,7 +72,7 @@ Line numbers refer to the inspected `index.html` blob above and may change after
 - **Production mapping:** `report_files` row + private Storage object; validate project/folder relationship.
 
 ### 3.5 BOQ
-- Around line 35,000 region: `window.uploadBOQ` (confirm exact current line in future diffs; the function is located in the BOQ section after Reports).
+- Around line 12,075: `window.uploadBOQ`.
 - Uses `FileReader.readAsDataURL(file)`, then appends `fileName`, `fileType`, `fileData`, `uploadedBy`, date and `folderId` to `project.boqs`.
 - `window.viewBOQ` opens the data URL in an iframe.
 - **Gap:** binary data is embedded in the local project object; there is no Storage object path or central file record in this handler.
@@ -105,7 +105,7 @@ Line numbers refer to the inspected `index.html` blob above and may change after
 - **Production mapping:** `subcontractor_progress_stages` metadata + private Storage object; enforce the full parent chain to project access.
 
 ### 3.10 Weekly progress photographs
-- Around line 32,179: `weeklyProgressPhotosDraft` workflow.
+- Around line 36,141: `compressWeeklyProgressPhoto(file)`; the weekly photo draft workflow is in this section.
 - `compressWeeklyProgressPhoto(file)` reads each image and converts it to a compressed JPEG data URL (maximum dimensions 1400 × 1000, JPEG quality 0.78).
 - The draft image is held in browser memory and later becomes part of weekly report data.
 - **Gap:** image content is not uploaded to a shared Storage service by the inspected handler.
