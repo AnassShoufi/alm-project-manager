@@ -60,6 +60,7 @@ For all file-backed modules:
 - on failure, run a compensating cleanup and retain an exception record;
 - download only through authenticated Storage access (or a short-lived signed URL created after authorization);
 - delete the object before deleting its metadata row;
+- for parent deletions that cascade to child metadata (project, subcontractor, variation), enumerate and delete every linked Storage object first; only then delete the parent row;
 - keep the object path exactly equal to the metadata column value;
 - do not use a path prefix or folder label as proof of project/tender ownership;
 - never use the service-role key in browser code.
