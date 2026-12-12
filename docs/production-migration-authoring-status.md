@@ -24,12 +24,16 @@
 4. `supabase/migrations/20261212000400_create_audit_log.sql`
    - Creates the audit log table and lookup indexes.
    - Does not yet add audit triggers or application read policies.
+5. `supabase/migrations/20261212000500_create_authorization_helpers.sql`
+   - Adds active-user, role, permission, project-scope and tender-scope helper functions.
+   - Tender permissions require explicit user grants and are not inherited from Super Admin or General Manager.
+   - Does not replace any business-table or Storage RLS policies.
 
 ## Deliberately not authored yet
 
 The following migrations are blocked until their complete policy logic can be reviewed against the verified schema and approved permission matrix:
 
-- Authorization helper functions and role/permission seeding.
+- Role/permission seeding and reconciliation of the existing `app_users.role` CHECK constraint (`super_admin`, `full_access`) with the new role catalogue. No automatic mapping of `full_access` to General Manager has been assumed.
 - Replacement of existing broad RLS policies on all business tables.
 - Tender allow-list policies and Storage path authorization.
 - Table/function grants, privilege revocations, and final integrity hardening.
@@ -40,7 +44,7 @@ The current database has broad `FOR ALL` policies on most business tables and on
 
 1. Approve the exact role-to-permission matrix for roles other than the already defined Super Admin and General Manager semantics.
 2. Verify production Auth UUIDs for Anass, Wael and Karim. Do not reuse test-account UUIDs based on display names.
-3. Complete exact constraint, function dependency, grant and Storage policy inventory.
+3. Complete exact constraint, function dependency, grant and Storage policy inventory. Initial read-only inspection confirmed `is_alm_active_user()` and `is_alm_super_admin()` are SECURITY DEFINER with an empty search_path; `is_alm_super_admin()` grants still require a dependency-aware review.
 4. Confirm the weekly-report annual uniqueness rule.
 5. Design and test operation-specific policies for direct tables, child-table parent chains, folders/files and company-wide tenders.
 6. Prepare negative RLS/Storage tests before any live application.
