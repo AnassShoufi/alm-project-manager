@@ -1,0 +1,158 @@
+# ALM ERP — Draft RLS Policy Matrix (Authorization Blueprint)
+
+**Status:** Draft for review; documentation only.  
+**Branch:** `alm-erp-production`  
+**Live Supabase changes:** None.  
+**Production deployment:** None.
+
+## 1. Purpose and enforcement model
+
+This document translates the confirmed business decisions and inspected live schema into an operation-by-operation RLS blueprint. It is not an executable migration and does not authorize changing the live database.
+
+Every business-table policy must require an active authenticated ALM profile. For project-owned records, authorization must additionally validate the record's real owning project and the required module/action permission. UI visibility is not an authorization control.
+
+Operation mapping:
+
+| Database operation | Permission gate |
+|---|---|
+| SELECT | `<module>.view` |
+| INSERT | `<module>.create` or the module's explicit upload permission |
+| UPDATE | `<module>.edit`; approval/state transitions require the distinct `<module>.approve` permission |
+| DELETE | `<module>.delete` |
+| File INSERT | matching module upload/create permission and metadata/path association |
+| File SELECT/download | matching module view permission and metadata/path association |
+| File UPDATE/upsert | explicit upload/edit permission; do not infer from view |
+| File DELETE | matching module delete permission |
+
+For UPDATE, the old row must pass `USING` and the new row must pass `WITH CHECK`. Protect project IDs, parent IDs, creator IDs, and ownership fields against unauthorized reassignment. Approval should be a constrained state transition, not an unrestricted update of every column.
+
+## 2. Confirmed role-level boundaries
+
+| Role / identity | Project scope | Confirmed authority | Explicit exclusions |
+|---|---|---|---|
+| Super Admin — Anass Shoufi | All projects | All project modules, system administration, employee/account administration, role and project-access administration, security configuration | Tenders still use the explicit tender allow-list and only view/add under the confirmed tender rule |
+| General Manager | All projects | All operational and commercial modules, including Payments and Variations, with applicable workflow approval actions | No employee account provisioning/deactivation, role assignment, project-access administration, or system/security configuration; no tender access by role alone |
+| Project Manager | Assigned projects only (proposed scope) | Not finally approved | No role grants should be seeded yet |
+| Site Engineer | Assigned projects only (proposed scope) | Not finally approved | No role grants should be seeded yet |
+| QS / Commercial | Assigned projects plus approved tender scope (proposed) | Not finally approved | No role grants should be seeded yet |
+| Procurement | Assigned projects; tender scope only if separately authorized (proposed) | Not finally approved | No role grants should be seeded yet |
+| Finance | Project/company scope not finalized | Not finally approved | No role grants should be seeded yet |
+| Read Only | Explicitly assigned projects (proposed) | Not finally approved | No role grants should be seeded yet |
+
+**Important:** No DELETE authority is inferred for General Manager merely from broad operational/commercial access. Define delete operations separately and only where the approved workflow requires them. Super Admin is the system administrator, but tender UPDATE/DELETE remain denied by the specific tender decision unless the owner changes that rule.
+
+## 3. Tender exception — company-wide allow-list
+
+Tenders are not project-scoped. Only Anass Shoufi, Wael, and Karim may have:
+- SELECT on `tenders`, `tender_folders`, and `tender_documents`.
+- INSERT on those tables for adding tenders, folders, and documents.
+- Authorized download/upload of tender files, subject to matching metadata and Storage paths.
+
+No UPDATE or DELETE is allowed under the current decision, including for Super Admin. General Manager and all other employees receive no tender access by role alone. The allow-list must use verified production Auth UUIDs, not display names or the test account UUIDs. Wael and Karim receive no other permission from tender membership.
+
+The helper `can_access_tender_permission(text)` is intended to accept only `tenders.view` and `tenders.create`, with explicit user grants. Confirm actual helper behavior in a disposable database before relying on it.
+
+## 4. Table-to-module and parent authorization map
+
+| Table(s) | Module permission namespace | Ownership / RLS predicate |
+|---|---|---|
+| `projects` | `projects.*` | Direct project row; all-project scope for confirmed Super Admin/GM, otherwise approved project assignment and role permission |
+| `drawing_folders`, `drawings` | `drawings.*` | Direct `project_id`; drawing row and folder must resolve to same project |
+| `document_folders`, `documents` | `documents.*` | Direct `project_id`; document row and folder must resolve to same project |
+| `boq_folders`, `boq_files` | `boq.*` | Direct `project_id`; BOQ file and folder must resolve to same project |
+| `report_folders`, `report_files` | `weekly_reports.*` or a separately approved `reports.*` namespace | Direct `project_id`; report file and folder must resolve to same project; permission namespace must be made consistent before seeding |
+| `weekly_reports` | `weekly_reports.*` | Direct `project_id` |
+| `equipment` | `equipment.*` | Direct `project_id` |
+| `manpower_records` | `manpower.*` | Direct `project_id` |
+| `payments` | `payments.*` | Direct `project_id`; approval separate from ordinary edit |
+| `variations` | `variations.*` | Direct `project_id`; approval separate from ordinary edit |
+| `variation_payment_stages` | `variations.*` or a separately approved payment-stage namespace | Parent chain `variation_payment_stages -> variations.project_id`; do not trust client project IDs |
+| `subcontractors` | `subcontractors.*` | Direct `project_id` |
+| `subcontractor_work_items` | `subcontractors.*` | Parent chain `work_items -> subcontractors.project_id` |
+| `subcontractor_progress_stages` | `subcontractors.*` | Parent chain `stages -> work_items -> subcontractors.project_id` |
+| `tenders` | `tenders.view/create` only | Company-wide explicit user grant; no project assignment |
+| `tender_folders`, `tender_documents` | `tenders.view/create` only | Parent chain to tender; explicit user grant; folder/document must share tender ID |
+| `management_tasks` | `management.*` | Company-wide management policy draft; creator/assignee identity needed; currently assigned_to is text and no project_id |
+| `management_instructions` | `management.*` | Company-wide management policy draft; sender/recipient UUID identity needed; currently no project_id |
+| `management_instruction_recipients` | `management.*` | Parent instruction visibility plus recipient UUID; currently recipient_name is text |
+| `management_meetings` | `management.*` | Company-wide management policy draft; creator/participant UUID needed; attendees currently JSONB |
+| `management_meeting_participants` | `management.*` | Parent meeting visibility plus participant UUID; table exists only in development migration plan until applied |
+| `project_todos` | Permission namespace not yet approved | Direct `project_id`; confirm which module/action controls this table |
+| `project_progress_picture_links` | Permission namespace not yet approved | Direct `project_id`; confirm whether governed by `weekly_reports.view/upload` or separate progress permission |
+| `app_users` | `users.*` | Self-read and Super Admin administration; user cannot edit own role/is_active |
+| `app_roles`, `app_permissions`, `role_permissions` | system/security administration | Super Admin only for administration; ordinary users should not mutate catalogues |
+| `user_project_access`, `user_permission_grants` | `access.assign` / system administration | Super Admin only; no self-grant or self-revoke |
+| `audit_log` | `audit.view` | Read-only to explicitly authorized users; inserts only from trusted database logic; no app-user update/delete |
+
+## 5. Operation matrix template
+
+For each module, implement separate policies and test cases:
+
+| Module | SELECT | INSERT | UPDATE | DELETE | Approval |
+|---|---|---|---|---|---|
+| Projects | `projects.view` | `projects.create` | `projects.edit` | `projects.delete` | Not currently defined |
+| Drawings | `drawings.view` | `drawings.upload` | `drawings.edit` | `drawings.delete` | `drawings.approve` |
+| Documents | `documents.view` | `documents.upload` | `documents.edit` | `documents.delete` | Not currently defined |
+| BOQ | `boq.view` | `boq.upload` | `boq.edit` | `boq.delete` | Not currently defined |
+| Weekly Reports | `weekly_reports.view` | `weekly_reports.create` | `weekly_reports.edit` | `weekly_reports.delete` | `weekly_reports.approve` / submit workflow |
+| Equipment | `equipment.view` | `equipment.create` | `equipment.edit` | `equipment.delete` | Not currently defined |
+| Manpower | `manpower.view` | `manpower.create` | `manpower.edit` | `manpower.delete` | Not currently defined |
+| Payments | `payments.view` | `payments.create` | `payments.edit` | `payments.delete` | `payments.approve` |
+| Variations | `variations.view` | `variations.create` | `variations.edit` | `variations.delete` | `variations.approve` |
+| Subcontractors | `subcontractors.view` | `subcontractors.create` | `subcontractors.edit` | `subcontractors.delete` | Not currently defined |
+| Tenders | Explicit grant only | Explicit grant only | Deny | Deny | Not currently defined |
+| Management | `management.view` subject to identity/visibility rule | `management.tasks.manage` / `management.instructions.issue` / `management.meetings.manage` as applicable | Separate approved workflow | Not approved | Not currently defined |
+
+The key names above are proposed permission identifiers from the design catalogue. They are not a grant matrix. In particular, no role_permissions rows should be seeded for the unapproved roles yet.
+
+## 6. Storage policy map — not ready for implementation
+
+The schema has `storage_path` columns on documents, drawings, BOQ files, report files, payments, variation payment stages, and tender documents; subcontractor progress stages use `invoice_storage_path`. Legacy file data/IDs remain in some tables.
+
+Before Storage RLS can be safely authored:
+1. Inspect actual live object names in `storage.objects` and compare each with its metadata row.
+2. Confirm the real upload path produced by the current frontend for each module.
+3. Confirm whether progress photos in weekly report JSONB correspond to rows in `project_progress_picture_links` or direct Storage objects.
+4. Establish a migration/compatibility rule for legacy base64/file-ID fields.
+5. Only then enforce bucket, first path segment, owning record, exact path equality, project/tender scope, and operation permission.
+
+Do not assume the canonical paths proposed in the architecture document are already used by existing objects.
+
+## 7. Current live-policy risk
+
+Read-only inspection found broad permissive `FOR ALL` policies on the audited business tables, equivalent to active-user access, including tenders and indirect child tables. The `alm-files` Storage policy also permits any active user to manage any object in the bucket.
+
+These policies must eventually be replaced, not merely supplemented with narrower permissive policies: PostgreSQL permissive policies combine with OR semantics. Adding a restrictive-looking permissive policy alongside the existing broad policy will not close access.
+
+Any replacement migration must explicitly drop/replace the named broad policies in a reviewed, tested migration and verify both table grants and RLS behavior. No such migration is included here.
+
+## 8. Critical implementation blockers
+
+1. Resolve `app_users.role` CHECK constraint. Live values permit `super_admin` and `full_access`; do not assume `full_access = general_manager`.
+2. Approve exact permission grants for Project Manager, Site Engineer, QS/Commercial, Procurement, Finance, and Read Only.
+3. Decide management visibility and whether management records are company-wide or project-scoped. Add canonical UUID assignee/sender/recipient/participant relationships before recipient-specific policies.
+4. Decide weekly report annual recurrence before altering `UNIQUE(project_id, week_number)`.
+5. Verify existing Storage paths and metadata links from actual objects.
+6. Normalize permission namespace for `report_files`, `project_todos`, and `project_progress_picture_links`.
+7. Test helpers and policies in a disposable Supabase project with anon, inactive, active unassigned, assigned, General Manager, Super Admin, and tender allow-list users.
+8. Ensure policy predicates and helper grants do not expose security catalogue or allow self-escalation.
+
+## 9. Required negative and positive security tests
+
+- Active user assigned Project A cannot SELECT/INSERT/UPDATE/DELETE Project B records.
+- Changing a row's project_id or parent ID to another project is rejected.
+- A child row cannot be accessed when its parent chain belongs to another project.
+- Folder/file project mismatch is rejected even if a folder ID is supplied by the client.
+- Unassigned active user cannot access project rows merely by knowing UUIDs.
+- Inactive user cannot access rows or Storage objects.
+- General Manager can access all operational/commercial project data and execute approved approval transitions, but cannot manage employee identities, roles, project access, or security settings.
+- Super Admin can administer users and project access.
+- Only the three verified tender UUIDs can view/add tender rows/files; all users, including Super Admin and General Manager by role alone, are denied tender update/delete.
+- Wael/Karim tender grants do not authorize any project data.
+- App users cannot write audit rows or modify/delete existing audit rows.
+- Storage access is denied if the path does not exactly match an authorized database record.
+- Removing project access immediately blocks both database and Storage access.
+
+## 10. Safety boundary
+
+This is a policy blueprint only. No SQL migration, live RLS policy, Storage policy, Auth account, role grant, project assignment, frontend change, production branch, or deployment was changed. The next implementation step is to resolve the blockers and prepare executable policy migrations for disposable-environment testing only.
