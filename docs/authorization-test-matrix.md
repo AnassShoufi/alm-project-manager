@@ -74,7 +74,7 @@ Management access is deliberately Super Admin-only in the draft policy migration
 - Subcontractor work items and stages must resolve through the actual subcontractor parent chain.
 - Variation payment stages must resolve through the actual variation parent chain.
 - A file with a forged path, mismatched metadata path, unrecognized object name or cross-project parent is denied.
-- Folder placeholder objects and the unclassified root ZIP are denied to Full Access until a metadata row classifies and authorizes them.
+- Legacy MANHATTAN folder-placeholder objects are Super Admin-only; the unclassified root-level ZIP is denied to everyone until its owner and metadata relationship are established.
 - Storage UPDATE/DELETE is denied for tender objects, including for Anass.
 - Ordinary users cannot INSERT/UPDATE/DELETE audit rows directly.
 - Users cannot self-grant permissions, change their own role, activate their own account, or assign themselves projects.
