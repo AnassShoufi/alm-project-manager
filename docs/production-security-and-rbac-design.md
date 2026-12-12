@@ -131,7 +131,7 @@ These are proposed starting profiles, not an assertion about the final ALM organ
 | Role | Project scope | Initial capability profile |
 |---|---|---|
 | Super Admin | All projects and company-wide data | Full administration, user/access management, audit access |
-| General Manager | All projects | Broad operational and commercial access; no ability to bypass audit controls |
+| General Manager | All projects | All operational and commercial modules, including Payments and Variations; no user/security administration |
 | Project Manager | Assigned projects only | Project operations, reports, documents, equipment/manpower; payment/variation approval only if explicitly assigned |
 | Site Engineer | Assigned projects only | Site reports, drawings/documents, progress, manpower/equipment read/write as assigned; no commercial approvals by default |
 | QS / Commercial | Assigned projects plus approved tender scope | BOQ, subcontractor, payment and variation functions according to permission matrix |
@@ -318,3 +318,35 @@ Recommended sequence:
 
 ---
 **Review boundary:** This document records the recommended target architecture. It does not authorize or perform SQL, schema, RLS, Storage, Auth-user, or production deployment changes.
+
+
+## 15. Business decisions confirmed by owner
+
+The following decisions were explicitly confirmed and supersede any earlier open questions in this document.
+
+### General Manager
+- General Manager has access to **all projects and all operational/commercial modules**, including Payments and Variations.
+- General Manager may perform the applicable module actions, including approval actions, subject to the module workflow.
+- Super Admin alone retains system-administration authority: employee account provisioning/deactivation, role assignment, project-access administration, and system/security configuration.
+- General Manager does not automatically receive Super Admin account/security administration privileges.
+
+### Tenders — restricted named-user access
+Tenders are a company-wide workspace, not project-scoped for authorization. Only these three named people may view and add tender records and tender-related folders/documents:
+- Anass Shoufi
+- Wael
+- Karim
+
+No other role, including General Manager by virtue of that role alone, receives tender access. Tender authorization is an explicit allow-list and must be enforced in database RLS and Storage RLS, not only by hiding the UI.
+
+**Identity mapping requirement:** authorization must use each person's immutable `auth.users.id` / `app_users.user_id`, never their display name. The current roster entries for Anass, Wael and Karim were identified during the audit as test accounts. Before production activation, verify that the intended production Auth accounts belong to these three people and map their final UUIDs. Do not assume the existing test UUIDs will remain their production identities.
+
+**Scope of the confirmed tender permission:** “view and add” means SELECT and INSERT for `tenders`, `tender_folders`, and `tender_documents`, including authorized upload/download of tender files. It does **not** grant UPDATE or DELETE by default. Those actions remain denied until separately approved. This also means a user can add a tender and its initial documents, but cannot subsequently edit or delete tender records/files under this decision.
+
+The allow-list should be represented by a dedicated permission assignment (for example `tenders.view` and `tenders.create`) granted only to the three verified user UUIDs. Do not grant these permissions automatically to every member of a role. The same allow-list must govern the Storage paths for tender folders and files.
+
+### Required acceptance tests for these decisions
+- General Manager can read and perform permitted operations across every project, including Payments and Variations, but cannot provision users or change roles/security settings.
+- Anass, Wael and Karim can view and add tenders and tender documents; they cannot edit or delete them unless a later decision explicitly grants those actions.
+- Any other active user, including users with other broad roles, cannot list, view, add, download, update or delete tenders or tender files.
+- A tender user's access to the tender workspace does not grant access to unrelated project records or project files.
+- A display-name match alone never grants tender access; the authenticated UUID must match the approved allow-list.
