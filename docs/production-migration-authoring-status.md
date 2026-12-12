@@ -184,3 +184,31 @@ The policy matrix is a design blueprint, not executable SQL. No RLS policy migra
    - Records the current browser-local persistence blocker and the incremental Auth/repository/Storage integration contract.
 
 **Current stop point:** repository preparation is complete enough to begin a dedicated Supabase staging setup. No SQL has been executed, no Auth users/grants were changed, and no production deployment or frontend changes were made.
+
+
+
+## Current consolidated status — 12 December 2026 (supersedes earlier "not yet authored" notes)
+
+The earlier status entries above are historical snapshots. The following two migrations have since been authored and committed on `alm-erp-production`:
+
+18. `supabase/migrations/20261212000600_seed_confirmed_full_access_permissions.sql`
+   - Seeds explicit CRUD/upload permissions for Full Access across the approved operational/commercial modules, including To-Dos and Progress Picture Links.
+   - Does not grant project-master DELETE, Management, system/security administration or Tenders.
+   - Tenders are not role-seeded; explicit user grants are still required for Anass, Wael and Karim.
+
+19. `supabase/migrations/20261212000700_replace_broad_rls_policies.sql`
+   - Preflights the exact audited baseline: 27 public policies and one broad `alm-files` Storage policy.
+   - Replaces broad active-user access with operation-specific RLS for direct project tables and indirect subcontractor/variation parent chains.
+   - Tenders are explicit-user SELECT/INSERT only; UPDATE/DELETE are denied even for Super Admin.
+   - Management records are temporarily Super Admin-only until their visibility model is approved.
+   - Project-master DELETE is Super Admin-only; Full Access can delete operational/commercial records within projects.
+   - Storage authorization requires exact metadata-path equality, derives ownership from real parent records, and separates tender files from project files.
+   - Preflight aborts on unmatched or duplicate populated metadata paths. The unclassified root-level ZIP is denied to all until classified.
+   - Draft only; not applied to Supabase.
+
+Additional completed handoff documents:
+- `docs/authorization-test-matrix.md`
+- `docs/supabase-staging-application-runbook.md`
+- `docs/frontend-supabase-integration-contract.md`
+
+**Current repository stop point:** ready to prepare an isolated Supabase staging clone and execute the migration/test sequence there. No SQL has been executed against Supabase; no Auth users, live RLS/Storage policies, production data, frontend source, `main`, or deployment were changed. The current frontend is still browser-local, so database security preparation is not equivalent to completing the multi-user ERP integration.
