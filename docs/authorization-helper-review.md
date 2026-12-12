@@ -53,7 +53,13 @@ The owner has confirmed that `full_access` is the separate Full ERP Access role 
 
 ## Confirmed role grants and policy replacement drafts
 
-- Migration 006 seeds explicit CRUD/upload permissions for the approved Full ERP Access operational/commercial modules, including Project To-Dos and Progress Picture Links. It does not grant project-master DELETE, Management, system administration or Tenders.\n- Migration 007 replaces the 27 audited broad public policies with operation-specific project and tender policies, adds Super Admin-only management access pending a visibility decision, and applies exact metadata-path Storage authorization.\n- Tender access remains explicit-user-only for Anass, Wael and Karim, view/create only; Shadi receives no tender access.\n- Storage upload requires the metadata row and exact path to exist first. Storage deletion must occur before metadata deletion.\n- The current app frontend is not connected to Supabase; the policy migrations alone do not complete the ERP integration.\n\n## Not covered by this migration
+- Migration 006 seeds explicit CRUD/upload permissions for the approved Full ERP Access operational/commercial modules, including Project To-Dos and Progress Picture Links. It does not grant project-master DELETE, Management, system administration or Tenders.
+- Migration 007 replaces the 27 audited broad public policies with operation-specific project and tender policies, adds Super Admin-only management access pending a visibility decision, and applies exact metadata-path Storage authorization.
+- Tender access remains explicit-user-only for Anass, Wael and Karim, view/create only; Shadi receives no tender access.
+- Storage upload requires the metadata row and exact path to exist first. Storage deletion must occur before metadata deletion.
+- The current app frontend is not connected to Supabase; the policy migrations alone do not complete the ERP integration.
+
+## Not covered by this migration
 
 - It does not replace existing broad RLS policies.
 - It does not create role permission seed rows.
