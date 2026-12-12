@@ -65,3 +65,14 @@ These commits change only the GitHub development branch. They do not change Supa
    - Explicitly leaves unapproved role grants unset and lists implementation blockers.
 
 The policy matrix is a design blueprint, not executable SQL. No RLS policy migration has been authored or applied. The current broad permissive policies remain live and are a production security blocker. PostgreSQL permissive policies combine using OR, so narrower permissive policies cannot safely be added alongside the existing broad policies as a substitute for replacing them.
+
+## Latest read-only readiness audit — 12 December 2026
+
+8. `docs/live-storage-and-identity-readiness-audit.md`
+   - Records current active profile role distribution without treating test UUIDs as production identities.
+   - Audits the 9 current `alm-files` objects and confirms that existing paths use legacy `MANHATTAN/...` naming, not the proposed UUID-first convention.
+   - Confirms the 5 populated BOQ/report metadata paths align with the observed legacy path style.
+   - Identifies an unclassified root-level ZIP object that must be linked to an authorized record or denied to ordinary users.
+   - Finds no current weekly-report project/week pair spanning multiple ISO years; this does not settle the future annual recurrence rule.
+
+**Next blocker:** Storage policy SQL must not be authored against the proposed canonical paths until the frontend upload handlers and all module-specific legacy paths are inventoried and a safe compatibility/migration plan is approved. The live broad Storage policy remains unchanged and remains a security blocker.
