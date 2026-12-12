@@ -25,7 +25,7 @@ Tender permissions are deliberately exceptional:
 - Only an explicit, active, unexpired user grant for `tenders.view` or `tenders.create` passes.
 - Tender edit/delete permissions are not accepted by the tender helper.
 
-This implements the approved rule that Anass, Wael and Karim receive view/add only, once their production Auth UUIDs are verified and explicitly granted.
+This implements the approved rule that Anass, Wael and Karim receive view/add only, once their production Auth UUIDs are verified and explicitly granted. Shadi receives no tender access.
 
 ## Live-schema compatibility blocker
 
@@ -33,23 +33,23 @@ Read-only inspection found the current `app_users_role_check` constraint accepts
 - `super_admin`
 - `full_access`
 
-The owner has confirmed that `full_access` is the separate Full ERP Access role for Wael, Karim, and Shadi; it is not an alias for General Manager. Anass is the sole Super Admin. The live CHECK constraint already permits `super_admin` and `full_access`. The draft catalogue now includes `full_access`, and `has_project_access()` recognizes it for all-project operational scope. This does not grant system administration, tender access, or automatic DELETE authority.
+The owner has confirmed that `full_access` is the separate Full ERP Access role for Wael, Karim, and Shadi; it is not an alias for General Manager. Anass is the sole Super Admin. The live CHECK constraint already permits `super_admin` and `full_access`. The draft catalogue includes `full_access`, and `has_project_access()` recognizes it for all-project operational scope. The role's approved operational/commercial authority includes DELETE actions and associated file deletion; this must be represented by explicit `role_permissions` grants and operation-specific RLS/Storage policies. It does not grant system administration or tender access.
 
 ## Minimum disposable-environment tests
 
 1. No Auth user / no profile → `is_active_alm_user()` false.
 2. Inactive profile → all helper access false.
 3. Active Super Admin → all-project access true; tender access still requires explicit tender grants.
-4. Active Full ERP Access → all-project access true; module/action access is determined by explicit `role_permissions`; no system administration and no tender access without explicit grants.
+4. Active Full ERP Access → all-project access true; operational/commercial view/create/edit/delete depends on the approved role-permission seed and module/action policies; no system administration and no tender access without explicit grants.
 5. Active General Manager (if separately assigned) → all-project access true; no tender access without explicit grants.
-5. Active employee with project assignment → project access true only for that project and while grant is active/unexpired.
-6. Expired or inactive project assignment → project access false.
-7. Role permission grant → `has_permission` true only for active account.
-8. Explicit user grant → permission true only while unexpired.
-9. Tender view/create → true only for explicit user grants.
-10. Tender edit/delete → false even if an accidental role permission exists; helper restricts tender permissions to explicit grants but the public tender gate itself accepts only view/create.
-11. Authenticated caller can execute intended helpers; anon/PUBLIC cannot.
-12. RLS evaluation does not recurse and helper ownership does not expose arbitrary profile/project rows.
+6. Active employee with project assignment → project access true only for that project and while grant is active/unexpired.
+7. Expired or inactive project assignment → project access false.
+8. Role permission grant → `has_permission` true only for active account.
+9. Explicit user grant → permission true only while unexpired.
+10. Tender view/create → true only for explicit user grants.
+11. Tender edit/delete → false even if an accidental role permission exists; helper restricts tender permissions to explicit grants but the public tender gate itself accepts only view/create.
+12. Authenticated caller can execute intended helpers; anon/PUBLIC cannot.
+13. RLS evaluation does not recurse and helper ownership does not expose arbitrary profile/project rows.
 
 ## Not covered by this migration
 
