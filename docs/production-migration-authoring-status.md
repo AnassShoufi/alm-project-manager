@@ -158,3 +158,17 @@ The policy matrix is a design blueprint, not executable SQL. No RLS policy migra
    - No frontend code changed.
 
 **Next combined stage:** inspect the exact remaining source handlers for Payment invoice and Variation stage file lifecycle and compare every payload against the database constraints; produce the complete migration dependency/ordering graph and an executable-but-not-run validation checklist. Then pause for review before any application-code or database changes.
+
+
+## Financial attachment and pre-import validation audit — 12 December 2026
+
+15. `docs/financial-attachment-migration-and-preimport-validation.md`
+   - Inspected Payments invoice data-URL upload/replace/view/download lifecycle and mapped payment fields to live `payments` columns.
+   - Inspected Variation payment-stage PDF lifecycle and mapped nested stage fields to `variation_payment_stages`.
+   - Recorded current payable/balance calculations as frontend behavior requiring an authoritative server-side implementation; no database-generated invariant was assumed.
+   - Consolidated binary sources across IndexedDB, project JSON data URLs and weekly photo JSONB payloads.
+   - Added a parent-first migration dependency graph and dry-run validation checklist covering source completeness, duplicate IDs, financial checks, binary hashes, Storage verification, idempotency and reconciliation.
+   - Identified open design decisions for cross-profile ID collisions and branding asset ownership.
+   - No live data/schema/policy/Auth/Storage changes and no frontend code changes.
+
+**Next stage:** prepare a formal pre-production test plan and migration runbook with rollback, cutover gates, role-based negative tests, and a staged pilot on a separate test environment. Do not perform any import, policy replacement, or frontend integration until explicitly approved.
