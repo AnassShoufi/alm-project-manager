@@ -7690,6 +7690,19 @@ div[style*="grid-template-columns"]{
 
     border:1px solid #DC2626 !important;
 }
+
+/* ALM Supabase authentication gate */
+html.alm-auth-pending .app{visibility:hidden!important}
+#almAuthGate{position:fixed;inset:0;z-index:2147483000;background:#f4f6f8;display:flex;align-items:center;justify-content:center;padding:20px}
+#almAuthGate .alm-auth-card{width:min(420px,100%);background:#fff;border:1px solid #e1e5ea;border-radius:14px;padding:28px;box-shadow:0 18px 50px rgba(0,0,0,.12)}
+#almAuthGate h2{color:#17243a;margin:0 0 8px;font-size:24px}
+#almAuthGate p{color:#68788e;margin:0 0 18px;line-height:1.5}
+#almAuthGate label{display:block;font-size:13px;font-weight:700;color:#4d5d73;margin:12px 0 6px}
+#almAuthGate input{width:100%;padding:12px;border:1px solid #d4dae2;border-radius:7px;font-size:15px}
+#almAuthGate button{width:100%;margin-top:18px;border:0;border-radius:7px;padding:12px;background:#1976b8;color:#fff;font-weight:700;cursor:pointer}
+#almAuthGate button:disabled{opacity:.6;cursor:wait}
+#almAuthMessage{min-height:20px;margin-top:12px;font-size:13px;color:#b42318;white-space:pre-wrap}
+#almAuthSignOut{position:fixed;right:14px;top:14px;z-index:1500;border:0;border-radius:7px;padding:8px 12px;background:#17243a;color:#fff;cursor:pointer;display:none}
 </style>
 
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -25625,13 +25638,7 @@ function persistDrawings(drawings){
    the real Login / Users system.
 */
 
-const currentUser = {
-
-    name: "Anass Shoufi",
-
-    role: "GM"
-
-};
+var currentUser = window.currentUser || { name: "", role: "" };
   
 /* =====================================================
    FLAGSHIP BUILDING IMAGE
@@ -25644,10 +25651,7 @@ const FLAGSHIP_IMAGE_KEY =
 
 function canChangeFlagshipImage(){
 
-    return (
-        currentUser &&
-        currentUser.name === "Anass Shoufi"
-    );
+    return Boolean(currentUser && (currentUser.role === "Admin" || currentUser.role === "Full Access"));
 
 }
 
@@ -69429,5 +69433,80 @@ startManagementMeetingReminderWatcher();
 })();
 </script>
 
+
+<script>document.documentElement.classList.add('alm-auth-pending');</script>
+<div id="almAuthGate" style="display:none" role="dialog" aria-modal="true" aria-label="ALM ERP sign in">
+ <div class="alm-auth-card">
+  <h2>ALM ERP</h2>
+  <p>Sign in with your authorized ALM account.</p>
+  <form id="almAuthForm">
+   <label for="almAuthEmail">Email</label>
+   <input id="almAuthEmail" type="email" autocomplete="username" required>
+   <label for="almAuthPassword">Password</label>
+   <input id="almAuthPassword" type="password" autocomplete="current-password" required>
+   <button id="almAuthSubmit" type="submit">Sign in</button>
+  </form>
+  <div id="almAuthMessage" aria-live="polite"></div>
+ </div>
+</div>
+<button id="almAuthSignOut" type="button">Sign out</button>
+<script type="module">
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { createAlmRuntime } from './src/supabase-runtime.mjs';
+
+const gate=document.getElementById('almAuthGate');
+const form=document.getElementById('almAuthForm');
+const email=document.getElementById('almAuthEmail');
+const password=document.getElementById('almAuthPassword');
+const submit=document.getElementById('almAuthSubmit');
+const message=document.getElementById('almAuthMessage');
+const signOutButton=document.getElementById('almAuthSignOut');
+const runtime=createAlmRuntime({createClient});
+
+function exposeSession(session){
+ const p=session.profile;
+ window.currentUser={name:p.display_name,role:p.role==='super_admin'?'Admin':'Full Access',userId:p.user_id};
+ document.documentElement.classList.remove('alm-auth-pending');
+ gate.style.display='none';
+ signOutButton.style.display='block';
+ window.almRuntime=runtime;
+ window.almSession=session;
+ window.dispatchEvent(new CustomEvent('alm:authenticated',{detail:{profile:p}}));
+}
+function showLogin(text){
+ window.currentUser=null;
+ document.documentElement.classList.add('alm-auth-pending');
+ gate.style.display='flex';
+ signOutButton.style.display='none';
+ message.textContent=text||'';
+}
+async function restore(){
+ try{
+  const session=await runtime.restore();
+  if(session){exposeSession(session);return;}
+  showLogin('');
+ }catch(error){
+  showLogin('Session could not be verified. Sign in again. '+(error?.message||''));
+ }
+}
+form.addEventListener('submit',async event=>{
+ event.preventDefault();
+ submit.disabled=true;submit.textContent='Signing in…';message.textContent='';
+ try{
+  const session=await runtime.signIn(email.value,password.value);
+  password.value='';
+  exposeSession(session);
+ }catch(error){message.textContent=error?.message||'Sign in failed.';}
+ finally{submit.disabled=false;submit.textContent='Sign in';}
+});
+signOutButton.addEventListener('click',async()=>{
+ signOutButton.disabled=true;
+ try{await runtime.signOut();showLogin('You have signed out.');}
+ catch(error){alert('Sign out failed: '+(error?.message||error));}
+ finally{signOutButton.disabled=false;}
+});
+window.almRuntime=runtime;
+restore();
+</script>
 </body>
 </html>
