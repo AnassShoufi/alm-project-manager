@@ -1,0 +1,11 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {canAccess,createAlmAuth} from './supabase-auth-gateway.mjs';
+const admin={display_name:'Anass Shoufi',role:'super_admin',is_active:true};
+const wael={display_name:'Wael',role:'full_access',is_active:true};
+const karim={display_name:'Karim',role:'full_access',is_active:true};
+const shadi={display_name:'Shadi',role:'full_access',is_active:true};
+test('Super Admin controls system and users',()=>{assert.equal(canAccess(admin,'user_management','delete'),true);assert.equal(canAccess(wael,'user_management','view'),false)});
+test('Tender access is only Anass, Wael, Karim and view/add only',()=>{for(const p of [admin,wael,karim]){assert.equal(canAccess(p,'tenders','view'),true);assert.equal(canAccess(p,'tenders','add'),true);assert.equal(canAccess(p,'tenders','edit'),false)}assert.equal(canAccess(shadi,'tenders','view'),false)});
+test('Full access cannot delete base projects or manage roles',()=>{assert.equal(canAccess(wael,'projects','delete'),false);assert.equal(canAccess(wael,'role_management','edit'),false);assert.equal(canAccess(wael,'projects','edit'),true)});
+test('Inactive and unknown roles denied',()=>{assert.equal(canAccess({...wael,is_active:false},'projects','view'),false);assert.equal(canAccess({...wael,role:'GM'},'projects','view'),false)});
+test('auth gateway rejects inactive or missing app_users profile',async()=>{let signedOut=false;const client={auth:{signInWithPassword:async()=>({data:{user:{id:'u1'}},error:null}),signOut:async()=>{signedOut=true}},from:()=>({select:()=>({eq:()=>({maybeSingle:async()=>({data:{user_id:'u1',is_active:false,role:'full_access'},error:null})})})})};const auth=createAlmAuth({createClient:()=>client});await assert.rejects(()=>auth.signIn('a@b.com','pw'),/not an active/);assert.equal(signedOut,true)});
