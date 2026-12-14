@@ -54,6 +54,45 @@ export function createAlmRepository({client,getProfile}={}){
   if(!rowId)throw new Error('Record UUID is required.');
   return unwrap(await client.from(table).delete().eq(c.key,rowId).eq('project_id',pid).select(c.key).single());
  }
+ async function verifyParent(table,parentId,projectId){
+  const pid=requireProjectId(projectId);if(!parentId)throw new Error('Parent UUID is required.');
+  const row=unwrap(await client.from(table).select('id').eq('id',parentId).eq('project_id',pid).maybeSingle());
+  if(!row)throw new Error('Parent record does not belong to the selected project.');
+  return row;
+ }
+ async function listSubcontractorWorkItems(projectId,subcontractorId){
+  const pid=requireProjectId(projectId);assertAllowed(profile(),'subcontractors','view');await verifyParent('subcontractors',subcontractorId,pid);
+  return unwrap(await client.from('subcontractor_work_items').select('*').eq('subcontractor_id',subcontractorId).order('created_at',{ascending:true}));
+ }
+ async function createSubcontractorWorkItem(projectId,subcontractorId,payload){
+  const pid=requireProjectId(projectId);assertAllowed(profile(),'subcontractors','add');await verifyParent('subcontractors',subcontractorId,pid);
+  if(!payload||typeof payload!=='object'||Array.isArray(payload)||'id'in payload||'subcontractor_id'in payload)throw new Error('Work item payload must not override identity or parent.');
+  return unwrap(await client.from('subcontractor_work_items').insert({...payload,subcontractor_id:subcontractorId}).select('*').single());
+ }
+ async function listSubcontractorStages(projectId,workItemId){
+  const pid=requireProjectId(projectId);assertAllowed(profile(),'subcontractors','view');
+  const wi=unwrap(await client.from('subcontractor_work_items').select('id,subcontractor_id').eq('id',workItemId).maybeSingle());
+  if(!wi)throw new Error('Work item not found.');
+  await verifyParent('subcontractors',wi.subcontractor_id,pid);
+  return unwrap(await client.from('subcontractor_progress_stages').select('*').eq('work_item_id',workItemId).order('stage_no',{ascending:true}));
+ }
+ async function createSubcontractorStage(projectId,workItemId,payload){
+  const pid=requireProjectId(projectId);assertAllowed(profile(),'subcontractors','add');
+  const wi=unwrap(await client.from('subcontractor_work_items').select('id,subcontractor_id').eq('id',workItemId).maybeSingle());
+  if(!wi)throw new Error('Work item not found.');
+  await verifyParent('subcontractors',wi.subcontractor_id,pid);
+  if(!payload||typeof payload!=='object'||Array.isArray(payload)||'id'in payload||'work_item_id'in payload)throw new Error('Stage payload must not override identity or parent.');
+  return unwrap(await client.from('subcontractor_progress_stages').insert({...payload,work_item_id:workItemId}).select('*').single());
+ }
+ async function listVariationPaymentStages(projectId,variationId){
+  const pid=requireProjectId(projectId);assertAllowed(profile(),'variations','view');await verifyParent('variations',variationId,pid);
+  return unwrap(await client.from('variation_payment_stages').select('*').eq('variation_id',variationId).order('created_at',{ascending:true}));
+ }
+ async function createVariationPaymentStage(projectId,variationId,payload){
+  const pid=requireProjectId(projectId);assertAllowed(profile(),'variations','add');await verifyParent('variations',variationId,pid);
+  if(!payload||typeof payload!=='object'||Array.isArray(payload)||'id'in payload||'variation_id'in payload)throw new Error('Payment-stage payload must not override identity or parent.');
+  return unwrap(await client.from('variation_payment_stages').insert({...payload,variation_id:variationId}).select('*').single());
+ }
  async function listProjects({columns='*',orderBy='created_at',ascending=false}={}){
   assertAllowed(profile(),'projects','view');
   let q=client.from('projects').select(columns);
@@ -84,5 +123,5 @@ export function createAlmRepository({client,getProfile}={}){
   if(!payload||typeof payload!=='object'||Array.isArray(payload))throw new Error('Tender record object is required.');
   return unwrap(await client.from('tenders').insert(payload).select('*').single());
  }
- return Object.freeze({listProjects,createProject,updateProjectMaster,deleteProjectMaster,listProject,insertProject,updateProject,deleteProject,listTenders,createTender,enabledProjectTables:Object.keys(PROJECT_TABLES),enabledTenderTables:[...TENDER_TABLES]});
+ return Object.freeze({listProjects,createProject,updateProjectMaster,deleteProjectMaster,listProject,insertProject,updateProject,deleteProject,listSubcontractorWorkItems,createSubcontractorWorkItem,listSubcontractorStages,createSubcontractorStage,listVariationPaymentStages,createVariationPaymentStage,listTenders,createTender,enabledProjectTables:Object.keys(PROJECT_TABLES),enabledTenderTables:[...TENDER_TABLES]});
 }
