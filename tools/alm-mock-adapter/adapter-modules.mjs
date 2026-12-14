@@ -33,3 +33,32 @@ export function transformProjectModules(project,projectUuid){
  return out;
 }
 export function validateProjectModules(m){const e=[...m.issues];for(const s of m.subcontractors)if(!s.name)e.push({severity:'BLOCKER',context:'subcontractor:'+s.legacy_id,reason:'name required'});for(const w of m.subcontractor_work_items)if(!w.name)e.push({severity:'BLOCKER',context:'workItem:'+w.legacy_id,reason:'name required'});for(const s of m.subcontractor_progress_stages)if(!Number.isInteger(s.stage_no)||s.stage_no<=0)e.push({severity:'BLOCKER',context:'stage:'+s.legacy_id,reason:'stage_no must be positive integer'});return e;}
+
+/**
+ * Resolve module payloads to the actual live FK columns. Maps must be built
+ * from confirmed DB rows or deterministic IDs; this function never invents UUIDs.
+ */
+export function resolveModuleForeignKeys(mapped,{subcontractorIds={},workItemIds={}}={}){
+ const issues=[],rows={subcontractors:[],subcontractor_work_items:[],subcontractor_progress_stages:[],weekly_reports:[],project_todos:[]};
+ for(const s of mapped.subcontractors){
+  const id=subcontractorIds[s.legacy_id];
+  if(!id){issues.push({severity:'BLOCKER',context:'subcontractor:'+s.legacy_id,reason:'Missing confirmed subcontractor UUID'});continue;}
+  rows.subcontractors.push({...s,id});
+ }
+ for(const w of mapped.subcontractor_work_items){
+  const parent=subcontractorIds[w.subcontractor_legacy_id],id=workItemIds[w.legacy_id];
+  if(!parent||!id){issues.push({severity:'BLOCKER',context:'workItem:'+w.legacy_id,reason:'Missing confirmed subcontractor/work-item UUID'});continue;}
+  rows.subcontractor_work_items.push({id,legacy_id:w.legacy_id,subcontractor_id:parent,name:w.name,expected_qty:w.expected_qty,unit:w.unit,rate:w.rate});
+ }
+ for(const s of mapped.subcontractor_progress_stages){
+  const parent=workItemIds[s.work_item_legacy_id];
+  if(!parent){issues.push({severity:'BLOCKER',context:'stage:'+s.legacy_id,reason:'Missing confirmed work_item_id UUID'});continue;}
+  rows.subcontractor_progress_stages.push({legacy_id:s.legacy_id,work_item_id:parent,stage_no:s.stage_no,stage_date:s.stage_date,executed_qty:s.executed_qty,paid:s.paid,invoice_no:s.invoice_no,invoice_file_name:s.invoice_file_name,invoice_file_type:s.invoice_file_type});
+ }
+ for(const r of mapped.weekly_reports){
+  if(!r.report_date||!r.start_date||!r.end_date){issues.push({severity:'BLOCKER',context:'weeklyReport:'+r.legacy_id,reason:'Live schema requires report_date, start_date and end_date'});continue;}
+  rows.weekly_reports.push(r);
+ }
+ rows.project_todos=mapped.project_todos;
+ return {rows,issues,ready:issues.length===0};
+}
