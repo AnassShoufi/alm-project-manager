@@ -1,0 +1,71 @@
+// Supabase data access boundary for ALM ERP.
+// All operations remain subject to database RLS; this module adds client-side deny-by-default checks.
+import {canAccess} from './supabase-auth-gateway.mjs';
+
+const PROJECT_TABLES=Object.freeze({
+ projects:{module:'projects',key:'id'},
+ drawings:{module:'drawings',key:'id'},
+ drawing_folders:{module:'drawings',key:'id'},
+ documents:{module:'documents',key:'id'},
+ document_folders:{module:'documents',key:'id'},
+ boq_files:{module:'boq',key:'id'},
+ boq_folders:{module:'boq',key:'id'},
+ report_files:{module:'weekly_reports',key:'id'},
+ report_folders:{module:'weekly_reports',key:'id'},
+ weekly_reports:{module:'weekly_reports',key:'id'},
+ equipment:{module:'equipment',key:'id'},
+ manpower_records:{module:'manpower',key:'id'},
+ payments:{module:'payments',key:'id'},
+ variations:{module:'variations',key:'id'},
+ variation_payment_stages:{module:'variations',key:'id'},
+ subcontractors:{module:'subcontractors',key:'id'},
+ subcontractor_work_items:{module:'subcontractors',key:'id'},
+ subcontractor_progress_stages:{module:'subcontractors',key:'id'},
+ project_todos:{module:'project_todos',key:'id'},
+ project_progress_picture_links:{module:'progress_pictures',key:'id'}
+});
+const TENDER_TABLES=new Set(['tenders','tender_folders','tender_documents']);
+function requireProjectId(id){if(typeof id!=='string'||!id.trim())throw new Error('A confirmed project UUID is required.');return id;}
+function assertAllowed(profile,module,action){if(!canAccess(profile,module,action))throw new Error('Permission denied: '+module+'.'+action);}
+function unwrap(result){if(result.error)throw result.error;return result.data;}
+export function createAlmRepository({client,getProfile}={}){
+ if(!client||typeof client.from!=='function')throw new Error('Initialized Supabase client is required.');
+ if(typeof getProfile!=='function')throw new Error('A live authenticated profile provider is required.');
+ const profile=()=>{const p=getProfile();if(!p)throw new Error('No authenticated ALM profile.');return p;};
+ function tableConfig(table){const c=PROJECT_TABLES[table];if(!c)throw new Error('Table is not enabled in the ALM repository: '+table);return c;}
+ async function listProject(table,projectId,{columns='*',orderBy=null,ascending=true,limit=null}={}){
+  const c=tableConfig(table),pid=requireProjectId(projectId);assertAllowed(profile(),c.module,'view');
+  let q=client.from(table).select(columns).eq('project_id',pid);
+  if(orderBy)q=q.order(orderBy,{ascending});
+  if(Number.isInteger(limit)&&limit>0)q=q.limit(limit);
+  return unwrap(await q);
+ }
+ async function insertProject(table,projectId,payload){
+  const c=tableConfig(table),pid=requireProjectId(projectId);assertAllowed(profile(),c.module,'add');
+  if(!payload||typeof payload!=='object'||Array.isArray(payload))throw new Error('A record object is required.');
+  if(payload.project_id&&payload.project_id!==pid)throw new Error('Payload project_id does not match the selected project.');
+  const row={...payload,project_id:pid};
+  return unwrap(await client.from(table).insert(row).select('*').single());
+ }
+ async function updateProject(table,projectId,rowId,patch){
+  const c=tableConfig(table),pid=requireProjectId(projectId);assertAllowed(profile(),c.module,'edit');
+  if(!rowId)throw new Error('Record UUID is required.');
+  if(!patch||typeof patch!=='object'||Array.isArray(patch)||'id'in patch||'project_id'in patch)throw new Error('Patch must not change id or project_id.');
+  return unwrap(await client.from(table).update(patch).eq(c.key,rowId).eq('project_id',pid).select('*').single());
+ }
+ async function deleteProject(table,projectId,rowId){
+  const c=tableConfig(table),pid=requireProjectId(projectId);assertAllowed(profile(),c.module,'delete');
+  if(!rowId)throw new Error('Record UUID is required.');
+  return unwrap(await client.from(table).delete().eq(c.key,rowId).eq('project_id',pid).select(c.key).single());
+ }
+ async function listTenders({columns='*'}={}){
+  assertAllowed(profile(),'tenders','view');
+  return unwrap(await client.from('tenders').select(columns).order('created_at',{ascending:false}));
+ }
+ async function createTender(payload){
+  assertAllowed(profile(),'tenders','add');
+  if(!payload||typeof payload!=='object'||Array.isArray(payload))throw new Error('Tender record object is required.');
+  return unwrap(await client.from('tenders').insert(payload).select('*').single());
+ }
+ return Object.freeze({listProject,insertProject,updateProject,deleteProject,listTenders,createTender,enabledProjectTables:Object.keys(PROJECT_TABLES),enabledTenderTables:[...TENDER_TABLES]});
+}
