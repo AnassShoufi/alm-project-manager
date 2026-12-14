@@ -6,7 +6,7 @@ export function parseMoney(v,path,issues){
  if(blank(v)){issues.push({severity:'blocking',code:'MONEY_BLANK',path,value:v});return null}
  if(typeof v==='number')return Number.isFinite(v)?v:null;
  const s=String(v).trim();
- if(!/^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\\.\d{1,2})?$/.test(s)){issues.push({severity:'blocking',code:'MONEY_INVALID',path,value:v});return null}
+ if(!/^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(s)){issues.push({severity:'blocking',code:'MONEY_INVALID',path,value:v});return null}
  return Number(s.replaceAll(',',''));
 }
 export function build(backup,uuidByLegacyId={}){
