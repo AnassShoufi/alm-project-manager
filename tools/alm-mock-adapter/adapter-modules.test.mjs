@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {transformProjectModules,validateProjectModules} from './adapter-modules.mjs';
+const backup=JSON.parse(fs.readFileSync('/mnt/data/ALM_ERP_Full_Backup_2026-12-14T20-24-37-959Z.json','utf8'));
+const project=JSON.parse(backup.localStorage.alm_projects).find(p=>String(p.id)==='1');
+const mapped=transformProjectModules(project,'ce8b1b1c-2ea9-4880-93da-a9cff9f28661');
+test('subcontractor hierarchy transformed with stable legacy relationships',()=>{assert.equal(mapped.subcontractors.length,3);assert.equal(mapped.subcontractor_work_items.length,3);assert.equal(mapped.subcontractor_progress_stages.length,3);assert.equal(mapped.subcontractor_progress_stages[0].work_item_legacy_id,mapped.subcontractor_work_items[0].legacy_id)});
+test('weekly reports transformed and photos separated from JSON payload',()=>{assert.equal(mapped.weekly_reports.length,3);assert.ok(mapped.weekly_report_photo_candidates.length>0);assert.equal(mapped.weekly_reports[0].progress_photos[0].image,undefined);assert.equal(mapped.weekly_reports[0].progress_photos[0].storage_pending,true)});
+test('project To-Dos transformed and empty completion date becomes null',()=>{assert.equal(mapped.project_todos.length,4);assert.equal(mapped.project_todos[0].completed_at,null)});
+test('invoice binaries are candidates only, never uploaded',()=>{assert.ok(mapped.weekly_report_photo_candidates.every(x=>x.upload===false))});
+test('missing required subcontractor money is blocker, not zero',()=>{const p=structuredClone(project);p.subcontractors[0].contractAmount='';const x=transformProjectModules(p,'uuid');assert.ok(validateProjectModules(x).some(i=>i.context.includes('contractAmount')))});
