@@ -6,21 +6,21 @@ const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
 
 test('ALM app is hidden before any UI is exposed',()=>{
  assert.ok(html.indexOf("alm-auth-pending")<html.indexOf("<body>"));
- assert.match(html,/html\\.alm-auth-pending body>\\*:/);
+ assert.ok(html.includes("html.alm-auth-pending body>*:not(#almAuthGate)"));
 });
 
-test('legacy hard-coded GM identity is removed and auth profile drives current user',()=>{
- assert.doesNotMatch(html,/const currentUser\\s*=\\s*\\{[\\s\\S]{0,160}Anass Shoufi/);
- assert.match(html,/var currentUser = window\\.currentUser/);
- assert.match(html,/window\\.currentUser=\\{name:p\\.display_name,role:p\\.role==='super_admin'\\?'Admin':'Full Access'/);
+test('legacy hard-coded identity is removed and auth profile drives current user',()=>{
+ assert.equal(html.includes('const currentUser = {'),false);
+ assert.ok(html.includes('var currentUser = window.currentUser'));
+ assert.ok(html.includes("window.currentUser={name:p.display_name,role:p.role==='super_admin'?'Admin':'Full Access'"));
 });
 
-test('login gate uses Supabase runtime and does not contain privileged service key',()=>{
- assert.match(html,/import\\('https:\\/\\/esm\\.sh\\/@supabase\\/supabase-js@2'\\)/);
- assert.match(html,/createAlmRuntime\\(\\{createClient\\}\\)/);
+test('login gate uses Supabase runtime and no privileged service key',()=>{
+ assert.ok(html.includes("import('https://esm.sh/@supabase/supabase-js@2')"));
+ assert.ok(html.includes('createAlmRuntime({createClient})'));
  assert.doesNotMatch(html,/service_role|SUPABASE_SERVICE_ROLE/i);
 });
 
-test('Full Access receives UI delete control where database policy permits it',()=>{
- assert.match(html,/currentUser\\.role === "Admin" \\|\\| currentUser\\.role === "Full Access"/);
+test('Full Access receives the approved UI delete control',()=>{
+ assert.ok(html.includes('currentUser.role === "Admin" || currentUser.role === "Full Access"'));
 });
