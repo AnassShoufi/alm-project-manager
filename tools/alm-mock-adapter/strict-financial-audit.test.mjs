@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {auditFinancialRecords,parseMoneyStrict} from './strict-financial-audit.mjs';
+const b=JSON.parse(fs.readFileSync('/mnt/data/ALM_ERP_Full_Backup_2026-12-14T20-24-37-959Z.json','utf8'));
+const p=JSON.parse(b.localStorage.alm_projects).find(x=>String(x.id)==='1');
+test('blank money is blocker and never silently zero',()=>{const issues=[];assert.equal(parseMoneyStrict('','wht',issues,'x'),null);assert.equal(issues[0].severity,'BLOCKER')});
+test('comma formatted money is parsed exactly',()=>{const issues=[];assert.equal(parseMoneyStrict('20,000,000.00','amount',issues,'x'),20000000);assert.equal(issues.length,0)});
+test('payment aliases are supported and source snapshot retained',()=>{const a=auditFinancialRecords(p);assert.equal(a.payments[0].payment_number,'1');assert.equal(a.payments[0].payment_type,'Advance');assert.ok(a.payments[0].source_snapshot.paymentNo)});
+test('real backup exposes missing WHT as explicit blockers',()=>{const a=auditFinancialRecords(p);assert.ok(a.issues.some(x=>x.context==='payment:4'&&x.field==='whtAmount'));assert.ok(a.issues.some(x=>x.context==='variation:V-001/stage:2'&&x.field==='whtAmount'));assert.equal(a.importable,false)});
+test('variation source-only fields are retained for schema mapping',()=>{const a=auditFinancialRecords(p);assert.equal(a.variations[0].approved_value_source,'2,000,000.00');assert.equal(a.variations[0].stages.length,2)});
