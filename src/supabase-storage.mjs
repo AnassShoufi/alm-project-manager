@@ -26,6 +26,8 @@ export function createAlmStorage({client,getProfile,bucket='alm-files'}={}){
   const tid=safeSegment(tenderId,'tender UUID'),fid=safeSegment(folderId,'tender folder ID'),name=safeSegment(fileName,'file name');
   return 'tenders/'+tid+'/'+fid+'/'+name;
  }
+ function getProjectFilePath({projectId,module,recordId,fileName}={}){return projectPath(projectId,module,recordId,fileName);}
+ function getTenderFilePath({tenderId,folderId,fileName}={}){return tenderPath(tenderId,folderId,fileName);}
  async function uploadProjectFile({projectId,module,recordId,file,contentType,upsert=false}={}){
   const p=profile();allowed(p,module,'upload');
   if(!file||typeof file.size!=='number'||typeof file.name!=='string')throw new Error('A browser File/Blob with a name is required.');
@@ -53,5 +55,5 @@ export function createAlmStorage({client,getProfile,bucket='alm-files'}={}){
   allowed(profile(),TENDER_MODULE,'view');const path=tenderPath(tenderId,folderId,fileName);
   const {data,error}=await store.download(path);if(error)throw error;return {path,file:data};
  }
- return Object.freeze({bucket,uploadProjectFile,downloadProjectFile,removeProjectFile,uploadTenderFile,downloadTenderFile});
+ return Object.freeze({bucket,getProjectFilePath,getTenderFilePath,uploadProjectFile,downloadProjectFile,removeProjectFile,uploadTenderFile,downloadTenderFile});
 }
