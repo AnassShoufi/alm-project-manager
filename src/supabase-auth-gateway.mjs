@@ -11,7 +11,7 @@ const OPERATIONAL_MODULES=new Set([
  'projects','documents','drawings','boq','boq_files','reports','weekly_reports',
  'equipment','manpower','manpower_records','payments','variations',
  'subcontractors','subcontractor_work_items','subcontractor_progress_stages',
- 'project_todos'
+ 'project_todos','progress_pictures'
 ]);
 const ADMIN_MODULES=new Set(['user_management','system_settings','security','role_management','project_permissions','management']);
 export function createAlmAuth({createClient,uiClient}={}){
