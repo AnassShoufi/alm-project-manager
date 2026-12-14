@@ -17,4 +17,4 @@ jobs:
         with:
           node-version: 22
       - name: Run isolated auth, repository and migration parser tests
-        run: node --test src/supabase-auth-gateway.test.mjs src/supabase-repository.test.mjs tools/alm-mock-adapter/migration-payload-preview.test.mjs
+        run: node --test src/supabase-auth-gateway.test.mjs src/supabase-repository.test.mjs src/supabase-storage.test.mjs src/supabase-runtime.test.mjs tools/alm-mock-adapter/migration-payload-preview.test.mjs
