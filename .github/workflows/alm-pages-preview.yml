@@ -1,0 +1,50 @@
+name: ALM ERP temporary HTTPS preview
+
+on:
+  push:
+    branches:
+      - supabase-integration
+    paths:
+      - 'index.html'
+      - 'src/**'
+      - '.github/workflows/alm-pages-preview.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: alm-erp-pages-preview
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout integration branch
+        uses: actions/checkout@v4
+        with:
+          ref: supabase-integration
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Prepare preview files
+        run: |
+          mkdir -p _site
+          cp index.html _site/
+          cp -R src _site/src
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy temporary preview
+        id: deployment
+        uses: actions/deploy-pages@v4
