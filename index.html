@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script>document.documentElement.classList.add('alm-auth-pending');</script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ALM Project Manager</title>
@@ -7692,7 +7693,7 @@ div[style*="grid-template-columns"]{
 }
 
 /* ALM Supabase authentication gate */
-html.alm-auth-pending .app{visibility:hidden!important}
+html.alm-auth-pending body>*:not(#almAuthGate):not(#almAuthSignOut){visibility:hidden!important}
 #almAuthGate{position:fixed;inset:0;z-index:2147483000;background:#f4f6f8;display:flex;align-items:center;justify-content:center;padding:20px}
 #almAuthGate .alm-auth-card{width:min(420px,100%);background:#fff;border:1px solid #e1e5ea;border-radius:14px;padding:28px;box-shadow:0 18px 50px rgba(0,0,0,.12)}
 #almAuthGate h2{color:#17243a;margin:0 0 8px;font-size:24px}
