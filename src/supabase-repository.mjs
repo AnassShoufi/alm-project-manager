@@ -3,7 +3,6 @@
 import {canAccess} from './supabase-auth-gateway.mjs';
 
 const PROJECT_TABLES=Object.freeze({
- projects:{module:'projects',key:'id'},
  drawings:{module:'drawings',key:'id'},
  drawing_folders:{module:'drawings',key:'id'},
  documents:{module:'documents',key:'id'},
@@ -17,10 +16,7 @@ const PROJECT_TABLES=Object.freeze({
  manpower_records:{module:'manpower',key:'id'},
  payments:{module:'payments',key:'id'},
  variations:{module:'variations',key:'id'},
- variation_payment_stages:{module:'variations',key:'id'},
  subcontractors:{module:'subcontractors',key:'id'},
- subcontractor_work_items:{module:'subcontractors',key:'id'},
- subcontractor_progress_stages:{module:'subcontractors',key:'id'},
  project_todos:{module:'project_todos',key:'id'},
  project_progress_picture_links:{module:'progress_pictures',key:'id'}
 });
@@ -58,6 +54,27 @@ export function createAlmRepository({client,getProfile}={}){
   if(!rowId)throw new Error('Record UUID is required.');
   return unwrap(await client.from(table).delete().eq(c.key,rowId).eq('project_id',pid).select(c.key).single());
  }
+ async function listProjects({columns='*',orderBy='created_at',ascending=false}={}){
+  assertAllowed(profile(),'projects','view');
+  let q=client.from('projects').select(columns);
+  if(orderBy)q=q.order(orderBy,{ascending});
+  return unwrap(await q);
+ }
+ async function createProject(payload){
+  assertAllowed(profile(),'projects','add');
+  if(!payload||typeof payload!=='object'||Array.isArray(payload))throw new Error('Project record object is required.');
+  return unwrap(await client.from('projects').insert(payload).select('*').single());
+ }
+ async function updateProjectMaster(projectId,patch){
+  assertAllowed(profile(),'projects','edit');
+  if(!projectId||!patch||typeof patch!=='object'||Array.isArray(patch)||'id'in patch)throw new Error('Valid project UUID and patch are required.');
+  return unwrap(await client.from('projects').update(patch).eq('id',projectId).select('*').single());
+ }
+ async function deleteProjectMaster(projectId){
+  assertAllowed(profile(),'projects','delete');
+  if(!projectId)throw new Error('Project UUID is required.');
+  return unwrap(await client.from('projects').delete().eq('id',projectId).select('id').single());
+ }
  async function listTenders({columns='*'}={}){
   assertAllowed(profile(),'tenders','view');
   return unwrap(await client.from('tenders').select(columns).order('created_at',{ascending:false}));
@@ -67,5 +84,5 @@ export function createAlmRepository({client,getProfile}={}){
   if(!payload||typeof payload!=='object'||Array.isArray(payload))throw new Error('Tender record object is required.');
   return unwrap(await client.from('tenders').insert(payload).select('*').single());
  }
- return Object.freeze({listProject,insertProject,updateProject,deleteProject,listTenders,createTender,enabledProjectTables:Object.keys(PROJECT_TABLES),enabledTenderTables:[...TENDER_TABLES]});
+ return Object.freeze({listProjects,createProject,updateProjectMaster,deleteProjectMaster,listProject,insertProject,updateProject,deleteProject,listTenders,createTender,enabledProjectTables:Object.keys(PROJECT_TABLES),enabledTenderTables:[...TENDER_TABLES]});
 }
