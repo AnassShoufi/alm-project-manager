@@ -53,9 +53,5 @@ export function createAlmStorage({client,getProfile,bucket='alm-files'}={}){
   allowed(profile(),TENDER_MODULE,'view');const path=tenderPath(tenderId,folderId,fileName);
   const {data,error}=await store.download(path);if(error)throw error;return {path,file:data};
  }
- async function removeTenderFile({tenderId,folderId,fileName}={}){
-  allowed(profile(),TENDER_MODULE,'add'); // Tender users may create/upload, not delete existing tender files.
-  throw new Error('Tender file deletion is not enabled by the approved permission model.');
- }
- return Object.freeze({bucket,uploadProjectFile,downloadProjectFile,removeProjectFile,uploadTenderFile,downloadTenderFile,removeTenderFile});
+ return Object.freeze({bucket,uploadProjectFile,downloadProjectFile,removeProjectFile,uploadTenderFile,downloadTenderFile});
 }
