@@ -10,7 +10,7 @@ export function parseMoney(v,path,issues){
  return Number(s.replaceAll(',',''));
 }
 export function build(backup,uuidByLegacyId={}){
- const rows={},issues=[],stats={};const add=(t,x)=>(rows[t]??=[]).push(x);
+ const rows={},issues=[];const add=(t,x)=>(rows[t]??=[]).push(x);
  let projects=[];try{projects=JSON.parse(backup.localStorage.alm_projects||'[]')}catch{issues.push({severity:'blocking',code:'PROJECTS_JSON_INVALID'})}
  for(const p of projects){
   const legacy=String(p.id),project_id=uuidByLegacyId[legacy]??null;
