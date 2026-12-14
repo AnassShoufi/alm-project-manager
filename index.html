@@ -69436,7 +69436,7 @@ startManagementMeetingReminderWatcher();
 
 
 <script>document.documentElement.classList.add('alm-auth-pending');</script>
-<div id="almAuthGate" style="display:none" role="dialog" aria-modal="true" aria-label="ALM ERP sign in">
+<div id="almAuthGate" style="display:flex" role="dialog" aria-modal="true" aria-label="ALM ERP sign in">
  <div class="alm-auth-card">
   <h2>ALM ERP</h2>
   <p>Sign in with your authorized ALM account.</p>
@@ -69452,9 +69452,6 @@ startManagementMeetingReminderWatcher();
 </div>
 <button id="almAuthSignOut" type="button">Sign out</button>
 <script type="module">
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { createAlmRuntime } from './src/supabase-runtime.mjs';
-
 const gate=document.getElementById('almAuthGate');
 const form=document.getElementById('almAuthForm');
 const email=document.getElementById('almAuthEmail');
@@ -69462,7 +69459,18 @@ const password=document.getElementById('almAuthPassword');
 const submit=document.getElementById('almAuthSubmit');
 const message=document.getElementById('almAuthMessage');
 const signOutButton=document.getElementById('almAuthSignOut');
-const runtime=createAlmRuntime({createClient});
+let runtime;
+try{
+ const [{createClient},{createAlmRuntime}]=await Promise.all([
+  import('https://esm.sh/@supabase/supabase-js@2'),
+  import('./src/supabase-runtime.mjs')
+ ]);
+ runtime=createAlmRuntime({createClient});
+}catch(error){
+ message.textContent='Authentication components could not be loaded. Open ALM ERP through its HTTPS app URL and refresh. '+(error?.message||'');
+ submit.disabled=true;
+ throw error;
+}
 
 function exposeSession(session){
  const p=session.profile;
