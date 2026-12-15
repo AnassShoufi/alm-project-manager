@@ -94,6 +94,17 @@ export function createAlmRepository({client,getProfile}={}){
   if(!payload||typeof payload!=='object'||Array.isArray(payload)||'id'in payload||'variation_id'in payload)throw new Error('Payment-stage payload must not override identity or parent.');
   return unwrap(await client.from('variation_payment_stages').insert({...payload,variation_id:variationId}).select('*').single());
  }
+ async function updateVariationPaymentStage(projectId,variationId,stageId,patch){
+  const pid=requireProjectId(projectId);assertAllowed(profile(),'variations','edit');await verifyParent('variations',variationId,pid);
+  if(!stageId||!patch||typeof patch!=='object'||Array.isArray(patch)||'id'in patch||'variation_id'in patch)throw new Error('Valid stage UUID and patch are required.');
+  const stage=unwrap(await client.from('variation_payment_stages').update(patch).eq('id',stageId).eq('variation_id',variationId).select('*').single());
+  return stage;
+ }
+ async function deleteVariationPaymentStage(projectId,variationId,stageId){
+  const pid=requireProjectId(projectId);assertAllowed(profile(),'variations','delete');await verifyParent('variations',variationId,pid);
+  if(!stageId)throw new Error('Stage UUID is required.');
+  return unwrap(await client.from('variation_payment_stages').delete().eq('id',stageId).eq('variation_id',variationId).select('id').single());
+ }
  async function listProjects({columns='*',orderBy='created_at',ascending=false}={}){
   assertAllowed(profile(),'projects','view');
   let q=client.from('projects').select(columns);
@@ -124,5 +135,5 @@ export function createAlmRepository({client,getProfile}={}){
   if(!payload||typeof payload!=='object'||Array.isArray(payload))throw new Error('Tender record object is required.');
   return unwrap(await client.from('tenders').insert(payload).select('*').single());
  }
- return Object.freeze({listProjects,createProject,updateProjectMaster,deleteProjectMaster,listProject,insertProject,updateProject,deleteProject,listSubcontractorWorkItems,createSubcontractorWorkItem,listSubcontractorStages,createSubcontractorStage,listVariationPaymentStages,createVariationPaymentStage,listTenders,createTender,enabledProjectTables:Object.keys(PROJECT_TABLES),enabledTenderTables:[...TENDER_TABLES]});
+ return Object.freeze({listProjects,createProject,updateProjectMaster,deleteProjectMaster,listProject,insertProject,updateProject,deleteProject,listSubcontractorWorkItems,createSubcontractorWorkItem,listSubcontractorStages,createSubcontractorStage,listVariationPaymentStages,createVariationPaymentStage,updateVariationPaymentStage,deleteVariationPaymentStage,listTenders,createTender,enabledProjectTables:Object.keys(PROJECT_TABLES),enabledTenderTables:[...TENDER_TABLES]});
 }
