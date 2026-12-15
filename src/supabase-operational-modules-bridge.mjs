@@ -179,8 +179,12 @@ async function deleteCloudStage(projectId,variationId,stageId){
 function removedFromLocal(projectId,kind,id){
  const p=(window.projects||[]).find(x=>String(x.id)===String(projectId));if(!p)return false;
  const arrays={almDeleteManpower:p.manpowerRecords,deletePayment:p.payments,deleteVariation:p.variations};
- if(kind==="deleteVariationPaymentStage")return true;
  return !Array.isArray(arrays[kind])||!arrays[kind].some(r=>String(r.id)===String(id));
+}
+function stageRemovedFromLocal(projectId,variationId,stageId){
+ const p=(window.projects||[]).find(x=>String(x.id)===String(projectId));if(!p)return false;
+ const v=(p.variations||[]).find(x=>String(x.id)===String(variationId));if(!v)return true;
+ return !(v.paymentStages||[]).some(x=>String(x.stageId)===String(stageId));
 }
 function wrap(name,projectArg=0){
  const original=window[name];if(typeof original!=="function"||original.__almCloudWrapped)return;
@@ -199,7 +203,7 @@ function wrap(name,projectArg=0){
   }
   const finish=async value=>{
    try{
-    if(deleted&&name==="deleteVariationPaymentStage")
+    if(deleted&&name==="deleteVariationPaymentStage"&&stageRemovedFromLocal(pid,deleted.variationId,deleted.stageId))
      await deleteCloudStage(pid,deleted.variationId,deleted.stageId);
     else if(deleted&&removedFromLocal(pid,name,deleted.id)){
      if(name==="deleteVariation") await deleteCloudVariation(pid,deleted);
