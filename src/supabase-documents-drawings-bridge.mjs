@@ -1,7 +1,6 @@
 // Narrow cloud bridge for newly created/edited Documents and Drawings metadata.
 // Existing browser records and IndexedDB attachments are deliberately left untouched.
 const wrapped = new WeakSet();
-const cloudIds = new Set();
 
 function getProject(projectId) {
   return (window.projects || []).find(p => String(p.id) === String(projectId));
@@ -17,14 +16,15 @@ function notifyCloudError(error) {
   alert('The change was saved in this browser, but could not be synchronized to Supabase. Keep this browser data safe and contact the administrator.\n\n' + (error?.message || error));
 }
 async function syncNew(project, table, row, map) {
-  if (!row || cloudIds.has(table + ':' + row.id)) return;
+  if (!row || row._almSupabaseSynced) return;
   const {repo, projectId} = getCloudContext(project);
   const payload = map(row);
   await repo.insertProject(table, projectId, {id:String(row.id), ...payload});
-  cloudIds.add(table + ':' + row.id);
+  row._almSupabaseSynced = true;
+  if (typeof window.persist === 'function') window.persist();
 }
 async function syncEdit(project, table, row, map) {
-  if (!row || !cloudIds.has(table + ':' + row.id)) return;
+  if (!row || !row._almSupabaseSynced) return;
   const {repo, projectId} = getCloudContext(project);
   await repo.updateProject(table, projectId, String(row.id), map(row));
 }
