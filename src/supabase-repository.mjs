@@ -16,6 +16,7 @@ const PROJECT_TABLES=Object.freeze({
  manpower_records:{module:'manpower',key:'id'},
  payments:{module:'payments',key:'id'},
  variations:{module:'variations',key:'id'},
+ variation_payment_stages:{module:'variations',key:'id'},
  subcontractors:{module:'subcontractors',key:'id'},
  project_todos:{module:'project_todos',key:'id'},
  project_progress_picture_links:{module:'progress_pictures',key:'id'}
