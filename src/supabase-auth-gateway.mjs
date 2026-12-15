@@ -1,6 +1,6 @@
 // Browser-only Supabase Auth gateway. Uses the publishable key only; never place service_role here.
 export const ALM_SUPABASE_URL='https://wzgwpzzdurccghdudedi.supabase.co';
-export const ALM_SUPABASE_PUBLISHABLE_KEY='sb_publishable_AVRUKSk26_46AmbWlV7WRw_orv9Q';
+export const ALM_SUPABASE_PUBLISHABLE_KEY='sb_publishable_AVRUKSk26_46AmbWlV7WRw_orv9Q5RW';
 const TENDER_USER_IDS=new Set([
  '683b4481-f0bf-4752-b3bf-a846c0d0617b', // Anass
  '3146d9b3-9613-4a1a-bc39-b1d50774c0c9', // Wael
