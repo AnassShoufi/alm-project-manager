@@ -26201,6 +26201,48 @@ function renderDrawingsPage(project){
 
 
 /* =========================
+   SUPABASE PROJECT READ SYNC
+   Read-only: localStorage remains the browser backup.
+========================= */
+let almSupabaseProjectsLoadState = "local";
+async function loadSupabaseProjectsReadOnly(){
+    const runtime = window.almRuntime;
+    if(!runtime || typeof runtime.getProjectAdapter !== "function") return;
+    try{
+        const adapter = runtime.getProjectAdapter();
+        const cloudProjects = await adapter.list();
+        if(!Array.isArray(cloudProjects)) throw new Error("Supabase returned an invalid project list.");
+        const localById = new Map(projects.map(project => [String(project.id), project]));
+        projects = cloudProjects.map(cloudProject => {
+            const localProject = localById.get(String(cloudProject.id)) || {};
+            // Preserve local-only module data; Supabase supplies the project master fields.
+            return {...localProject, ...cloudProject};
+        });
+        window.projects = projects;
+        almSupabaseProjectsLoadState = "supabase-read-only";
+        showDashboard();
+        const page = document.getElementById("pageContent");
+        if(page){
+            const notice = document.createElement("div");
+            notice.className = "alm-supabase-read-notice";
+            notice.style.cssText = "margin:0 0 16px;padding:10px 14px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;color:#334155;font-size:13px;";
+            notice.textContent = "Projects loaded from Supabase (read-only). Project edits are still saved only in this browser; cloud write integration is not enabled yet.";
+            page.prepend(notice);
+        }
+        console.info("ALM: loaded", cloudProjects.length, "projects from Supabase in read-only mode.");
+    }catch(error){
+        almSupabaseProjectsLoadState = "local-fallback";
+        console.error("ALM Supabase project read failed; keeping local project data:", error);
+    }
+}
+window.addEventListener("alm:authenticated", () => {
+    loadSupabaseProjectsReadOnly();
+});
+window.addEventListener("alm:signed-out", () => {
+    almSupabaseProjectsLoadState = "local";
+});
+
+/* =========================
    INITIAL LOAD
 ========================= */
 
