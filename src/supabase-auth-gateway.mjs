@@ -32,7 +32,14 @@ export function createAlmAuth({createClient,uiClient}={}){
   return data;
  }
  async function restoreSession(){
-  const {data,error}=await client.auth.getUser();if(error)throw error;
+  // A first visit has no persisted session; treat that as a normal signed-out state.
+  const {data:sessionData,error:sessionError}=await client.auth.getSession();
+  if(sessionError)throw sessionError;
+  const storedSession=sessionData?.session;
+  if(!storedSession?.user)return null;
+  // Verify the stored session with Auth only after confirming one exists.
+  const {data,error}=await client.auth.getUser();
+  if(error)throw error;
   if(!data?.user)return null;
   return {user:data.user,profile:await loadProfile(data.user.id)};
  }
