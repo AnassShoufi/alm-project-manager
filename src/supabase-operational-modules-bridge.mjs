@@ -150,15 +150,72 @@ async function hydrate(){
  }
  try{window.persist?.();}catch(e){console.warn("Hydrated local backup failed",e);}
 }
+async function deleteCloudRow(projectId,table,legacyId){
+ const ctx=projectContext(projectId);if(!ctx||!legacyId)return;
+ const key=table==="equipment"?"legacy_equipment_id":"legacy_id";
+ const rows=await ctx.repo.listProject(table,ctx.pid);
+ const matches=rows.filter(r=>String(r[key])===String(legacyId));
+ for(const row of matches) await ctx.repo.deleteProject(table,ctx.pid,row.id);
+}
+async function deleteCloudVariation(projectId,variation){
+ const ctx=projectContext(projectId);if(!ctx||!variation?.id)return;
+ const parents=await ctx.repo.listProject("variations",ctx.pid);
+ const matches=parents.filter(r=>String(r.legacy_id)===String(variation.id));
+ for(const parent of matches){
+  const stages=await ctx.repo.listVariationPaymentStages(ctx.pid,parent.id);
+  for(const stage of stages) await ctx.repo.deleteVariationPaymentStage(ctx.pid,parent.id,stage.id);
+  await ctx.repo.deleteProject("variations",ctx.pid,parent.id);
+ }
+}
+async function deleteCloudStage(projectId,variationId,stageId){
+ const ctx=projectContext(projectId);if(!ctx||!variationId||!stageId)return;
+ const parents=await ctx.repo.listProject("variations",ctx.pid);
+ const parent=parents.find(r=>String(r.legacy_id)===String(variationId));
+ if(!parent)return;
+ const stages=await ctx.repo.listVariationPaymentStages(ctx.pid,parent.id);
+ for(const stage of stages.filter(r=>String(r.legacy_stage_id)===String(stageId)))
+  await ctx.repo.deleteVariationPaymentStage(ctx.pid,parent.id,stage.id);
+}
+function removedFromLocal(projectId,kind,id){
+ const p=(window.projects||[]).find(x=>String(x.id)===String(projectId));if(!p)return false;
+ const arrays={almDeleteManpower:p.manpowerRecords,deletePayment:p.payments,deleteVariation:p.variations};
+ if(kind==="deleteVariationPaymentStage")return true;
+ return !Array.isArray(arrays[kind])||!arrays[kind].some(r=>String(r.id)===String(id));
+}
 function wrap(name,projectArg=0){
  const original=window[name];if(typeof original!=="function"||original.__almCloudWrapped)return;
  const wrapped=function(...args){
-  const result=original.apply(this,args);
   const pid=args[projectArg];
-  if(pid!==undefined){
-   if(result&&typeof result.then==="function") return result.then(value=>{queueSync(pid);return value;});
-   queueSync(pid);
+  const project=(window.projects||[]).find(p=>String(p.id)===String(pid));
+  let deleted=null;
+  if(project){
+   if(name==="almDeleteManpower") deleted=project.manpowerRecords?.[args[1]];
+   if(name==="deletePayment") deleted=project.payments?.[args[1]];
+   if(name==="deleteVariation") deleted=project.variations?.[args[1]];
+   if(name==="deleteVariationPaymentStage"){
+    const v=project.variations?.[args[1]],st=v?.paymentStages?.[args[2]];
+    if(v&&st) deleted={variationId:v.id,stageId:st.stageId};
+   }
   }
+  const finish=async value=>{
+   try{
+    if(deleted&&name==="deleteVariationPaymentStage")
+     await deleteCloudStage(pid,deleted.variationId,deleted.stageId);
+    else if(deleted&&removedFromLocal(pid,name,deleted.id)){
+     if(name==="deleteVariation") await deleteCloudVariation(pid,deleted);
+     else await deleteCloudRow(pid,name==="deletePayment"?"payments":"manpower_records",deleted.id);
+    }
+   }catch(error){
+    console.error("ALM explicit cloud delete failed:",error);
+    window.dispatchEvent(new CustomEvent("alm:sync-error",{detail:{message:error?.message||String(error)}}));
+   }
+   if(pid!==undefined) await queueSync(pid);
+   return value;
+  };
+  const result=original.apply(this,args);
+  if(pid===undefined)return result;
+  if(result&&typeof result.then==="function") return result.then(finish);
+  finish(result);
   return result;
  };
  wrapped.__almCloudWrapped=true;window[name]=wrapped;
