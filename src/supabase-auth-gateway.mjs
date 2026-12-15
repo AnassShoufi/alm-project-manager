@@ -52,8 +52,17 @@ export function createAlmAuth({createClient,uiClient}={}){
   if(!data?.user)return null;
   return {user:data.user,profile:await loadProfile(data.user.id)};
  }
+ async function requestPasswordReset(email,redirectTo){
+  const {error}=await client.auth.resetPasswordForEmail(String(email||'').trim(),{redirectTo});
+  if(error)throw error;
+ }
+ async function updatePassword(password){
+  const {data,error}=await client.auth.updateUser({password});
+  if(error)throw error;
+  return data?.user||null;
+ }
  async function signOut(){const {error}=await client.auth.signOut();if(error)throw error;}
- return {client,signIn,restoreSession,signOut};
+ return {client,signIn,restoreSession,requestPasswordReset,updatePassword,signOut};
 }
 export function canAccess(profile,module,action='view'){
  if(!profile||profile.is_active!==true||!ACTIONS.has(action))return false;
