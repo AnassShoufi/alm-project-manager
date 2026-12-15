@@ -168,18 +168,21 @@ function wrap(name,projectArg=0){
  wrapped.__almCloudWrapped=true;window[name]=wrapped;
 }
 function install(){
- if(installed.has(window)||!window.almSession||!window.almRuntime)return;
- installed.add(window);
- [
-  ["saveWeeklyReport",1],["saveEquipment",1],
-  ["almAddManpowerDeployment",0],["almUpdateManpowerField",0],["almDeleteManpower",0],
-  ["addPaymentRow",0],["updatePaymentField",0],["updatePaymentAmount",0],["deletePayment",0],
-  ["addVariationRow",0],["updateVariationField",0],["updateVariationAmount",0],
-  ["addVariationPaymentStage",0],["updateVariationStageField",0],["updateVariationStageAmount",0],
-  ["deleteVariationPaymentStage",0],["deleteVariation",0]
- ].forEach(([name,index])=>wrap(name,index));
+ if(!window.almSession||!window.almRuntime)return;
+ if(!installed.has(window)){
+  installed.add(window);
+  [
+   ["saveWeeklyReport",1],["saveEquipment",1],
+   ["almAddManpowerDeployment",0],["almUpdateManpowerField",0],["almDeleteManpower",0],
+   ["addPaymentRow",0],["updatePaymentField",0],["updatePaymentAmount",0],["deletePayment",0],
+   ["addVariationRow",0],["updateVariationField",0],["updateVariationAmount",0],
+   ["addVariationPaymentStage",0],["updateVariationStageField",0],["updateVariationStageAmount",0],
+   ["deleteVariationPaymentStage",0],["deleteVariation",0]
+  ].forEach(([name,index])=>wrap(name,index));
+ }
  hydrate().then(()=>{ for(const p of window.projects||[]) if(p._supabaseId) queueSync(p.id); })
   .catch(error=>console.error("ALM operational module hydration failed:",error));
 }
 window.addEventListener("alm:authenticated",install);
+window.addEventListener("alm:projects-loaded",install);
 if(window.almSession) install();
