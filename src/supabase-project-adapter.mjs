@@ -3,7 +3,8 @@
 const FIELD_MAP=Object.freeze({
  name:'name',code:'code',client:'client',manager:'manager',location:'location',
  contractValue:'contract_value',currency:'currency',startDate:'start_date',
- completionDate:'completion_date',status:'status',progress:'progress',description:'description'
+ completionDate:'completion_date',status:'status',progress:'progress',description:'description',
+ erpGoLiveDate:'erp_go_live_date',previousWeeklyReportsArchive:'previous_weekly_reports_archive'
 });
 export function mapProjectFromDatabase(row){
  if(!row||typeof row!=='object'||!row.id)throw new Error('A Supabase project row with a UUID is required.');
