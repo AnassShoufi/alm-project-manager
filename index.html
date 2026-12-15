@@ -26239,6 +26239,7 @@ async function loadSupabaseProjectsReadOnly(){
             notice.textContent = "Projects loaded from Supabase. Project master data is saved to the cloud; project modules and attachments remain browser-local until their integrations are completed.";
             page.prepend(notice);
         }
+        window.dispatchEvent(new CustomEvent("alm:projects-loaded"));
         console.info("ALM: loaded", cloudProjects.length, "projects from Supabase in read-only mode.");
     }catch(error){
         almSupabaseProjectsLoadState = "local-fallback";
