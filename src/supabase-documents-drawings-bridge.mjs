@@ -28,7 +28,7 @@ async function syncFile(project, table, row, file) {
   const {repo, projectId} = getCloudContext(project);
   const storage = window.almRuntime.getStorage();
   const module = table === 'documents' ? 'documents' : 'drawings';
-  const uploaded = await storage.uploadProjectFile({projectId,module,recordId:String(row.id),file});
+  const uploaded = await storage.uploadProjectFile({projectId,module,recordId:String(row.id),attachmentId:row.fileId||null,file});
   await repo.updateProject(table, projectId, String(row.id), {
     storage_path: uploaded.path, file_name: file.name, file_type: file.type || 'application/octet-stream'
   });
