@@ -17,10 +17,11 @@ export function createAlmStorage({client,getProfile,bucket='alm-files'}={}){
  if(typeof getProfile!=='function')throw new Error('Live profile provider is required.');
  const store=client.storage.from(bucket);
  const profile=()=>{const p=getProfile();if(!p)throw new Error('No authenticated ALM profile.');return p;};
- function projectPath(projectId,module,recordId,fileName){
+ function projectPath(projectId,module,recordId,fileName,attachmentId=null){
   if(!MODULE_BUCKETS[module])throw new Error('Unsupported project file module.');
   const pid=safeSegment(projectId,'project UUID'),rid=safeSegment(recordId,'record UUID'),name=safeSegment(fileName,'file name');
-  return 'projects/'+pid+'/'+module+'/'+rid+'/'+name;
+  const attachment=attachmentId?'/'+safeSegment(attachmentId,'attachment ID'):'';
+  return 'projects/'+pid+'/'+module+'/'+rid+attachment+'/'+name;
  }
  function tenderPath(tenderId,folderId,fileName){
   const tid=safeSegment(tenderId,'tender UUID'),fid=safeSegment(folderId,'tender folder ID'),name=safeSegment(fileName,'file name');
