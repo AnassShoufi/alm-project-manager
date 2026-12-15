@@ -39,7 +39,16 @@ export function createAlmAuth({createClient,uiClient}={}){
   if(!storedSession?.user)return null;
   // Verify the stored session with Auth only after confirming one exists.
   const {data,error}=await client.auth.getUser();
-  if(error)throw error;
+  if(error){
+   // A persisted token can exist without a valid Auth session (for example,
+   // after an interrupted sign-in or stale browser storage). Clear only the
+   // local session and return to the normal sign-in screen.
+   if(error.code==='AuthSessionMissingError'||/auth session missing/i.test(error.message||'')){
+    await client.auth.signOut({scope:'local'});
+    return null;
+   }
+   throw error;
+  }
   if(!data?.user)return null;
   return {user:data.user,profile:await loadProfile(data.user.id)};
  }
