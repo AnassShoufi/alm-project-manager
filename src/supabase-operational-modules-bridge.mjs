@@ -1,0 +1,185 @@
+// ALM operational modules bridge. Local UI remains the editing surface; Supabase is synchronized per project.
+const TABLES = ["weekly_reports","equipment","manpower_records","payments","variations"];
+const installed = new WeakSet();
+const clean = value => value === "" || value === undefined ? null : value;
+const num = value => { const n=Number(value ?? 0); return Number.isFinite(n)?n:0; };
+const legacy = (row,key="id") => String(row?.[key] ?? row?.id ?? "");
+function projectContext(projectId){
+ const project=(window.projects||[]).find(p=>String(p.id)===String(projectId));
+ const runtime=window.almRuntime, session=window.almSession;
+ if(!project||!project._supabaseId||!runtime||!session?.profile?.is_active) return null;
+ return {project,runtime,repo:runtime.getRepository(),pid:project._supabaseId};
+}
+function mapToDb(table,row){
+ if(table==="weekly_reports") return {
+  legacy_id:legacy(row),week_number:num(row.weekNumber),report_date:clean(row.reportDate)||row.startDate,
+  start_date:row.startDate,end_date:row.endDate,project_manager:clean(row.projectManager),
+  project_start_date:clean(row.projectStartDate),rain_stoppage_hours:num(row.rainStoppageHours),
+  overall_weather:clean(row.overallWeather),weather:row.weather||{},work_progress:row.workProgress||[],
+  manpower:row.manpower||[],equipment:row.equipment||[],materials:row.materials||[],
+  site_issues:row.siteIssues||[],hse:row.hse||{},review_approval:row.reviewApproval||{},
+  progress_photos:row.progressPhotos||[],status:row.status||"Draft"
+ };
+ if(table==="equipment") return {
+  legacy_equipment_id:legacy(row),name:row.name||"Unnamed",type:clean(row.type),brand_model:clean(row.brandModel),
+  ownership:clean(row.ownership),location:clean(row.location),status:clean(row.status),
+  mobilization_date:clean(row.mobilizationDate),deployment_status:clean(row.deploymentStatus),
+  demobilization_date:clean(row.demobilizationDate),notes:clean(row.notes)
+ };
+ if(table==="manpower_records") return {
+  legacy_id:legacy(row),start_date:clean(row.startDate),end_date:clean(row.endDate),
+  work_stage:clean(row.workStage),scope:clean(row.scope),manpower_type:row.type||"Direct",
+  trade:clean(row.trade),company:clean(row.company),manpower:num(row.manpower),remarks:clean(row.remarks)
+ };
+ if(table==="payments") return {
+  legacy_id:legacy(row),payment_number:clean(row.paymentNumber),payment_type:clean(row.paymentType),
+  contractor:clean(row.contractor),invoice_value:num(row.invoiceValue),wht_amount:num(row.whtAmount),
+  payment_received:num(row.paymentReceived),payment_date:clean(row.paymentDate),
+  file_name:clean(row.fileName),file_type:clean(row.fileType),legacy_invoice_file_data:clean(row.fileData)
+ };
+ if(table==="variations") return {
+  legacy_id:legacy(row),variation_number:row.variationNumber||"Unnumbered",
+  variation_type:clean(row.variationType),description:clean(row.description),contractor:clean(row.contractor),
+  submitted_value:num(row.submittedValue),wht_amount:num(row.whtAmount),status:row.status||"Draft"
+ };
+}
+function mapFromDb(table,row){
+ if(table==="weekly_reports") return {id:row.legacy_id,weekNumber:row.week_number,reportDate:row.report_date,
+  startDate:row.start_date,endDate:row.end_date,projectManager:row.project_manager,projectStartDate:row.project_start_date,
+  rainStoppageHours:row.rain_stoppage_hours,overallWeather:row.overall_weather,weather:row.weather||{},
+  workProgress:row.work_progress||[],manpower:row.manpower||[],equipment:row.equipment||[],materials:row.materials||[],
+  siteIssues:row.site_issues||[],hse:row.hse||{},reviewApproval:row.review_approval||{},progressPhotos:row.progress_photos||[],
+  status:row.status,_almSupabaseId:row.id};
+ if(table==="equipment") return {id:row.legacy_equipment_id,name:row.name,type:row.type,brandModel:row.brand_model,
+  ownership:row.ownership,location:row.location,status:row.status,mobilizationDate:row.mobilization_date,
+  deploymentStatus:row.deployment_status,demobilizationDate:row.demobilization_date,notes:row.notes,_almSupabaseId:row.id};
+ if(table==="manpower_records") return {id:row.legacy_id,startDate:row.start_date,endDate:row.end_date,workStage:row.work_stage,
+  scope:row.scope,type:row.manpower_type,trade:row.trade,company:row.company,manpower:row.manpower,remarks:row.remarks,_almSupabaseId:row.id};
+ if(table==="payments") return {id:row.legacy_id,paymentNumber:row.payment_number,paymentType:row.payment_type,
+  contractor:row.contractor,invoiceValue:row.invoice_value,whtAmount:row.wht_amount,paymentReceived:row.payment_received,
+  paymentDate:row.payment_date,fileName:row.file_name,fileType:row.file_type,fileData:row.legacy_invoice_file_data,_almSupabaseId:row.id};
+ if(table==="variations") return {id:row.legacy_id,variationNumber:row.variation_number,variationType:row.variation_type,
+  description:row.description,contractor:row.contractor,submittedValue:row.submitted_value,whtAmount:row.wht_amount,
+  status:row.status,paymentStages:[],_almSupabaseId:row.id};
+}
+function localArray(project,table){
+ const key={weekly_reports:"weeklyReports",equipment:"equipment",manpower_records:"manpowerRecords",payments:"payments",variations:"variations"}[table];
+ if(!Array.isArray(project[key])) project[key]=[];
+ return project[key];
+}
+async function syncRows(ctx,table,rows){
+ const dbRows=await ctx.repo.listProject(table,ctx.pid);
+ const key=table==="equipment"?"legacy_equipment_id":"legacy_id";
+ const byLegacy=new Map(dbRows.filter(r=>r[key]!=null).map(r=>[String(r[key]),r]));
+ const localIds=new Set();
+ for(const row of rows){
+  if(!row.id) row.id=table.toUpperCase()+"-"+Date.now()+"-"+Math.random().toString(36).slice(2,8);
+  const id=String(row.id); localIds.add(id);
+  const payload=mapToDb(table,row), existing=byLegacy.get(id);
+  if(existing){ await ctx.repo.updateProject(table,ctx.pid,existing.id,payload); row._almSupabaseId=existing.id; }
+  else { const saved=await ctx.repo.insertProject(table,ctx.pid,payload); row._almSupabaseId=saved.id; }
+ }
+ for(const db of dbRows){
+  const id=db[key];
+  if(id!=null&&!localIds.has(String(id))) await ctx.repo.deleteProject(table,ctx.pid,db.id);
+ }
+}
+async function syncStages(ctx,variation){
+ const parent=await ctx.repo.listProject("variations",ctx.pid);
+ const dbParent=parent.find(r=>String(r.legacy_id)===String(variation.id));
+ if(!dbParent) return;
+ const dbStages=await ctx.repo.listVariationPaymentStages(ctx.pid,dbParent.id);
+ const stages=Array.isArray(variation.paymentStages)?variation.paymentStages:[];
+ const stageKey=new Map(dbStages.filter(x=>x.legacy_stage_id!=null).map(x=>[String(x.legacy_stage_id),x]));
+ const ids=new Set();
+ for(const st of stages){
+  if(!st.stageId) st.stageId="stage-"+Date.now()+"-"+Math.random().toString(36).slice(2,8);
+  const id=String(st.stageId);ids.add(id);
+  const payload={legacy_stage_id:id,invoice_value:num(st.invoiceValue),wht_amount:num(st.whtAmount),
+   payment_received:num(st.paymentReceived??st.receivedValue),invoice_date:clean(st.invoiceDate),received_date:clean(st.receivedDate),
+   file_id:clean(st.fileId),file_name:clean(st.fileName),file_type:clean(st.fileType)};
+  const old=stageKey.get(id);
+  if(old) await ctx.repo.updateVariationPaymentStage(ctx.pid,dbParent.id,old.id,payload);
+  else await ctx.repo.createVariationPaymentStage(ctx.pid,dbParent.id,payload);
+ }
+ for(const old of dbStages) if(old.legacy_stage_id!=null&&!ids.has(String(old.legacy_stage_id))){
+  await ctx.repo.deleteVariationPaymentStage(ctx.pid,dbParent.id,old.id);
+ }
+}
+let syncChain=Promise.resolve();
+function queueSync(projectId){
+ syncChain=syncChain.then(async()=>{
+  const ctx=projectContext(projectId);if(!ctx)return;
+  for(const table of TABLES){
+   const rows=localArray(ctx.project,table);
+   await syncRows(ctx,table,rows);
+   if(table==="variations") for(const variation of rows) await syncStages(ctx,variation);
+  }
+  try{window.persist?.();}catch(e){console.warn("Local backup after cloud sync failed",e);}
+ }).catch(error=>{
+  console.error("ALM operational cloud sync failed:",error);
+  window.dispatchEvent(new CustomEvent("alm:sync-error",{detail:{message:error?.message||String(error)}}));
+ });
+ return syncChain;
+}
+async function hydrate(){
+ const projects=window.projects||[];
+ for(const project of projects){
+  if(!project._supabaseId) continue;
+  const ctx=projectContext(project.id);if(!ctx)continue;
+  for(const table of TABLES){
+   const dbRows=await ctx.repo.listProject(table,ctx.pid);
+   const current=localArray(project,table);
+   const localById=new Map(current.map(r=>[String(r.id),r]));
+   const merged=dbRows.map(db=>({...mapFromDb(table,db),...(localById.get(String(db.legacy_id??db.legacy_equipment_id))||{})}));
+   const cloudIds=new Set(dbRows.map(db=>String(db.legacy_id??db.legacy_equipment_id)));
+   for(const row of current) if(!cloudIds.has(String(row.id))) merged.push(row);
+   const key={weekly_reports:"weeklyReports",equipment:"equipment",manpower_records:"manpowerRecords",payments:"payments",variations:"variations"}[table];
+   project[key]=merged;
+   if(table==="variations"){
+    for(const variation of merged){
+     const parent=dbRows.find(r=>String(r.legacy_id)===String(variation.id));
+     if(!parent)continue;
+     const stages=await ctx.repo.listVariationPaymentStages(ctx.pid,parent.id);
+     const localStages=new Map((variation.paymentStages||[]).map(x=>[String(x.stageId),x]));
+     variation.paymentStages=stages.map(st=>({...{
+      stageId:st.legacy_stage_id,invoiceValue:st.invoice_value,whtAmount:st.wht_amount,
+      paymentReceived:st.payment_received,invoiceDate:st.invoice_date,receivedDate:st.received_date,
+      fileId:st.file_id,fileName:st.file_name,fileType:st.file_type
+     },...(localStages.get(String(st.legacy_stage_id))||{})}));
+     for(const st of localStages.values()) if(!stages.some(x=>String(x.legacy_stage_id)===String(st.stageId))) variation.paymentStages.push(st);
+    }
+   }
+  }
+ }
+ try{window.persist?.();}catch(e){console.warn("Hydrated local backup failed",e);}
+}
+function wrap(name,projectArg=0){
+ const original=window[name];if(typeof original!=="function"||original.__almCloudWrapped)return;
+ const wrapped=function(...args){
+  const result=original.apply(this,args);
+  const pid=args[projectArg];
+  if(pid!==undefined){
+   if(result&&typeof result.then==="function") return result.then(value=>{queueSync(pid);return value;});
+   queueSync(pid);
+  }
+  return result;
+ };
+ wrapped.__almCloudWrapped=true;window[name]=wrapped;
+}
+function install(){
+ if(installed.has(window)||!window.almSession||!window.almRuntime)return;
+ installed.add(window);
+ [
+  ["saveWeeklyReport",1],["saveEquipment",1],
+  ["almAddManpowerDeployment",0],["almUpdateManpowerField",0],["almDeleteManpower",0],
+  ["addPaymentRow",0],["updatePaymentField",0],["updatePaymentAmount",0],["deletePayment",0],
+  ["addVariationRow",0],["updateVariationField",0],["updateVariationAmount",0],
+  ["addVariationPaymentStage",0],["updateVariationStageField",0],["updateVariationStageAmount",0],
+  ["deleteVariationPaymentStage",0]
+ ].forEach(([name,index])=>wrap(name,index));
+ hydrate().then(()=>{ for(const p of window.projects||[]) if(p._supabaseId) queueSync(p.id); })
+  .catch(error=>console.error("ALM operational module hydration failed:",error));
+}
+window.addEventListener("alm:authenticated",install);
+if(window.almSession) install();
