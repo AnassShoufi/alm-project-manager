@@ -159,7 +159,10 @@ function wrap(name,projectArg=0){
  const wrapped=function(...args){
   const result=original.apply(this,args);
   const pid=args[projectArg];
-  if(pid!==undefined) queueSync(pid);
+  if(pid!==undefined){
+   if(result&&typeof result.then==="function") return result.then(value=>{queueSync(pid);return value;});
+   queueSync(pid);
+  }
   return result;
  };
  wrapped.__almCloudWrapped=true;window[name]=wrapped;
@@ -173,7 +176,7 @@ function install(){
   ["addPaymentRow",0],["updatePaymentField",0],["updatePaymentAmount",0],["deletePayment",0],
   ["addVariationRow",0],["updateVariationField",0],["updateVariationAmount",0],
   ["addVariationPaymentStage",0],["updateVariationStageField",0],["updateVariationStageAmount",0],
-  ["deleteVariationPaymentStage",0]
+  ["deleteVariationPaymentStage",0],["deleteVariation",0]
  ].forEach(([name,index])=>wrap(name,index));
  hydrate().then(()=>{ for(const p of window.projects||[]) if(p._supabaseId) queueSync(p.id); })
   .catch(error=>console.error("ALM operational module hydration failed:",error));
