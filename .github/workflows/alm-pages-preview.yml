@@ -1,4 +1,4 @@
-name: ALM ERP temporary HTTPS preview
+name: ALM ERP isolated test package
 
 on:
   push:
@@ -11,20 +11,15 @@ on:
   workflow_dispatch:
 
 permissions:
-  actions: read
+  actions: write
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: alm-erp-pages-preview
+  group: alm-erp-isolated-package
   cancel-in-progress: true
 
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  package:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout integration branch
@@ -32,24 +27,16 @@ jobs:
         with:
           ref: supabase-integration
 
-      - name: Configure GitHub Pages
-        uses: actions/configure-pages@v5
-
-      - name: Prepare preview files
+      - name: Prepare isolated test package
         run: |
           mkdir -p _site
           cp index.html _site/
           cp -R src _site/src
 
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
+      - name: Upload isolated test package
+        uses: actions/upload-artifact@v4
         with:
-          name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+          name: alm-erp-integration-${{ github.sha }}
           path: _site
-
-      - name: Deploy temporary preview
-        id: deployment
-        uses: actions/deploy-pages@v4
-        with:
-          artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
-          preview: true
+          retention-days: 1
+          if-no-files-found: error
