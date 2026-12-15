@@ -99,11 +99,11 @@ async function syncStages(ctx,variation){
    payment_received:num(st.paymentReceived??st.receivedValue),invoice_date:clean(st.invoiceDate),received_date:clean(st.receivedDate),
    file_id:clean(st.fileId),file_name:clean(st.fileName),file_type:clean(st.fileType)};
   const old=stageKey.get(id);
-  if(old) await ctx.repo.updateProject("variation_payment_stages",ctx.pid,old.id,payload);
+  if(old) await ctx.repo.updateVariationPaymentStage(ctx.pid,dbParent.id,old.id,payload);
   else await ctx.repo.createVariationPaymentStage(ctx.pid,dbParent.id,payload);
  }
  for(const old of dbStages) if(old.legacy_stage_id!=null&&!ids.has(String(old.legacy_stage_id))){
-  // Stage deletion is intentionally withheld until a dedicated scoped delete method exists.
+  await ctx.repo.deleteVariationPaymentStage(ctx.pid,dbParent.id,old.id);
  }
 }
 let syncChain=Promise.resolve();
