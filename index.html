@@ -69541,7 +69541,8 @@ let runtime;
 try{
  const [{createClient},{createAlmRuntime}]=await Promise.all([
   import('https://esm.sh/@supabase/supabase-js@2'),
-  import('./src/supabase-runtime.mjs')
+  import('./src/supabase-runtime.mjs'),
+  import('./src/supabase-documents-drawings-bridge.mjs')
  ]);
  runtime=createAlmRuntime({createClient});
  runtime.auth.client.auth.onAuthStateChange((event)=>{
