@@ -25346,77 +25346,82 @@ function openProject(id){
    SAVE PROJECT
 ========================= */
 
-function saveProject(event){
+async function saveProject(event){
 
     event.preventDefault();
 
+    const form = document.getElementById("projectForm");
+    const submitButton = form?.querySelector('[type="submit"]');
+    if(submitButton?.disabled) return;
+
     const projectData = {
-
         name: document.getElementById("projectName").value.trim(),
-
         code: document.getElementById("projectCode").value.trim(),
-
         client: document.getElementById("client").value.trim(),
-
         manager: document.getElementById("manager").value.trim(),
-
         location: document.getElementById("location").value.trim(),
-
         contractValue: document.getElementById("contractValue").value,
-
         startDate: document.getElementById("startDate").value,
-
         completionDate: document.getElementById("completionDate").value,
         erpGoLiveDate: document.getElementById("erpGoLiveDate")?.value || "",
-previousWeeklyReportsArchive:
-    document.getElementById("previousWeeklyReportsArchive")?.value.trim() || "",
-
+        previousWeeklyReportsArchive: document.getElementById("previousWeeklyReportsArchive")?.value.trim() || "",
         status: document.getElementById("status").value,
-
-       progress: Number(document.getElementById("progress").value) || 0,
-
-description:
-    document.getElementById("description").value.trim(),
-
-erpGoLiveDate:
-    document.getElementById("erpGoLiveDate").value || "",
-
-previousWeeklyReportsArchive:
-    document.getElementById("previousWeeklyReportsArchive").value.trim() || ""
+        progress: Number(document.getElementById("progress").value) || 0,
+        description: document.getElementById("description").value.trim()
     };
 
+    const previousButtonText = submitButton?.textContent;
+    if(submitButton){ submitButton.disabled = true; submitButton.textContent = "Saving…"; }
 
-    if(editingId){
+    try{
+        const cloudMode = almSupabaseProjectsLoadState === "supabase-read-only";
+        const runtime = window.almRuntime;
+        const currentProfile = window.almSession?.profile;
 
-        const index = projects.findIndex(p => p.id === editingId);
-
-        if(index !== -1){
-
-            projects[index] = {
-                ...projects[index],
-                ...projectData
-            };
-
+        if(cloudMode){
+            if(!runtime || !currentProfile || currentProfile.is_active !== true){
+                throw new Error("An active ALM session is required to save projects.");
+            }
+            const adapter = runtime.getProjectAdapter();
+            if(editingId){
+                const index = projects.findIndex(p => String(p.id) === String(editingId));
+                if(index === -1) throw new Error("The selected project is no longer available.");
+                const existing = projects[index];
+                if(!existing._supabaseId) throw new Error("This project has no Supabase UUID. Cloud update was stopped to avoid changing the wrong record.");
+                const saved = await adapter.update({...existing, ...projectData});
+                projects[index] = {...existing, ...saved};
+            }else{
+                const newProject = {id:Date.now(), ...projectData};
+                const saved = await adapter.create(newProject);
+                projects.push({...newProject, ...saved});
+            }
+            window.projects = projects;
+            const persisted = persist();
+            closeModal();
+            showDashboard();
+            if(!persisted){
+                alert("The project was saved in Supabase, but the browser backup could not be updated. Export a backup and check browser storage.");
+            }
+            return;
         }
 
-    }else{
+        if(editingId){
+            const index = projects.findIndex(p => String(p.id) === String(editingId));
+            if(index !== -1) projects[index] = {...projects[index], ...projectData};
+        }else{
+            projects.push({id:Date.now(), ...projectData});
+        }
 
-        projects.push({
-
-            id: Date.now(),
-
-            ...projectData
-
-        });
-
+        window.projects = projects;
+        persist();
+        closeModal();
+        showDashboard();
+    }catch(error){
+        console.error("Project save failed:", error);
+        alert("Project was not saved. No local project changes were applied.\n\n" + (error?.message || error));
+    }finally{
+        if(submitButton){ submitButton.disabled = false; submitButton.textContent = previousButtonText || "Save Project"; }
     }
-
-
-    persist();
-
-    closeModal();
-
-    showDashboard();
 }
 
 
@@ -25428,6 +25433,11 @@ async function deleteProject(id){
 
     const project = projects.find(p => String(p.id) === String(id));
     if(!project) return;
+
+    if(almSupabaseProjectsLoadState === "supabase-read-only"){
+        alert("Cloud project deletion is not enabled yet. It will remain disabled until database delete permissions and dependent records/storage cleanup are verified.");
+        return;
+    }
 
     const confirmed = confirm(
         `Are you sure you want to delete "${project.name}" and its locally stored attachments?`
