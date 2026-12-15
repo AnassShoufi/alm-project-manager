@@ -23,6 +23,18 @@ async function syncNew(project, table, row, map) {
   row._almSupabaseSynced = true;
   if (typeof window.persist === 'function') window.persist();
 }
+async function syncFile(project, table, row, file) {
+  if (!file) return;
+  const {repo, projectId} = getCloudContext(project);
+  const storage = window.almRuntime.getStorage();
+  const module = table === 'documents' ? 'documents' : 'drawings';
+  const uploaded = await storage.uploadProjectFile({projectId,module,recordId:String(row.id),file});
+  await repo.updateProject(table, projectId, String(row.id), {
+    storage_path: uploaded.path, file_name: file.name, file_type: file.type || 'application/octet-stream'
+  });
+  row._almSupabaseStoragePath = uploaded.path;
+  if (typeof window.persist === 'function') window.persist();
+}
 async function syncEdit(project, table, row, map) {
   if (!row || !row._almSupabaseSynced) return;
   const {repo, projectId} = getCloudContext(project);
@@ -75,9 +87,8 @@ function install() {
       try { await syncNew(p,'documents',row,x=>({
         folder_id:x.folderId??null,title:x.title||x.fileName||'Untitled',
         file_name:x.fileName||null,file_type:x.fileType||null,
-        uploaded_by:x.uploadedBy||null,document_date:x.date||null,
-        legacy_file_id:x.fileId||null
-      })); } catch(e){notifyCloudError(e);}
+        uploaded_by:x.uploadedBy||null,document_date:x.date||null
+      })); await syncFile(p,'documents',row,args[2]); } catch(e){notifyCloudError(e);}
     }
     return result;
   });
@@ -94,6 +105,21 @@ function install() {
         legacy_file_id:x.fileId||null
       })); } catch(e){notifyCloudError(e);}
     }
+    return result;
+  });
+
+  wrap('uploadDrawingFile', async (original,args) => {
+    const p=projectArg(args); if(!p) return original.apply(window,args);
+    const result=await original.apply(window,args);
+    const row=(p.drawings||[]).find(x=>String(x.id)===String(args[1]));
+    if(row && args[2]) try {
+      if(!row._almSupabaseSynced) await syncNew(p,'drawings',row,x=>({
+        folder_id:x.folderId??null,drawing_no:x.drawingNo,title:x.title,
+        discipline:x.discipline,revision:x.revision||null,drawing_date:x.date||null,
+        notes:x.notes||null,file_name:x.fileName||null,file_type:x.fileType||null
+      }));
+      await syncFile(p,'drawings',row,args[2]);
+    } catch(e){notifyCloudError(e);}
     return result;
   });
 
