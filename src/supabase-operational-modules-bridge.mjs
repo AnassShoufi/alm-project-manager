@@ -245,3 +245,6 @@ function install(){
 window.addEventListener("alm:authenticated",install);
 window.addEventListener("alm:projects-loaded",install);
 if(window.almSession) install();
+
+// Export pure field mappers for isolated schema-contract tests.
+export { mapToDb, mapFromDb };
