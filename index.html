@@ -25374,7 +25374,7 @@ async function saveProject(event){
     if(submitButton){ submitButton.disabled = true; submitButton.textContent = "Saving…"; }
 
     try{
-        const cloudMode = almSupabaseProjectsLoadState === "supabase-read-only";
+        const cloudMode = almSupabaseProjectsLoadState === "supabase-connected";
         const runtime = window.almRuntime;
         const currentProfile = window.almSession?.profile;
 
@@ -25434,7 +25434,7 @@ async function deleteProject(id){
     const project = projects.find(p => String(p.id) === String(id));
     if(!project) return;
 
-    if(almSupabaseProjectsLoadState === "supabase-read-only"){
+    if(almSupabaseProjectsLoadState === "supabase-connected"){
         alert("Cloud project deletion is not enabled yet. It will remain disabled until database delete permissions and dependent records/storage cleanup are verified.");
         return;
     }
@@ -26229,14 +26229,14 @@ async function loadSupabaseProjectsReadOnly(){
             return {...localProject, ...cloudProject};
         });
         window.projects = projects;
-        almSupabaseProjectsLoadState = "supabase-read-only";
+        almSupabaseProjectsLoadState = "supabase-connected";
         showDashboard();
         const page = document.getElementById("pageContent");
         if(page){
             const notice = document.createElement("div");
             notice.className = "alm-supabase-read-notice";
             notice.style.cssText = "margin:0 0 16px;padding:10px 14px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;color:#334155;font-size:13px;";
-            notice.textContent = "Projects loaded from Supabase (read-only). Project edits are still saved only in this browser; cloud write integration is not enabled yet.";
+            notice.textContent = "Projects loaded from Supabase. Project master data is saved to the cloud; project modules and attachments remain browser-local until their integrations are completed.";
             page.prepend(notice);
         }
         console.info("ALM: loaded", cloudProjects.length, "projects from Supabase in read-only mode.");
