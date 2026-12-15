@@ -69446,6 +69446,14 @@ startManagementMeetingReminderWatcher();
    <label for="almAuthPassword">Password</label>
    <input id="almAuthPassword" type="password" autocomplete="current-password" required>
    <button id="almAuthSubmit" type="submit">Sign in</button>
+   <button id="almAuthForgot" type="button" style="background:transparent;color:#1976b8;margin-top:8px;padding:4px;text-decoration:underline">Forgot password?</button>
+  </form>
+  <form id="almAuthResetForm" style="display:none">
+   <label for="almAuthNewPassword">New password</label>
+   <input id="almAuthNewPassword" type="password" autocomplete="new-password" minlength="8" required>
+   <label for="almAuthConfirmPassword">Confirm new password</label>
+   <input id="almAuthConfirmPassword" type="password" autocomplete="new-password" minlength="8" required>
+   <button id="almAuthResetSubmit" type="submit">Update password</button>
   </form>
   <div id="almAuthMessage" aria-live="polite"></div>
  </div>
@@ -69457,7 +69465,25 @@ const form=document.getElementById('almAuthForm');
 const email=document.getElementById('almAuthEmail');
 const password=document.getElementById('almAuthPassword');
 const submit=document.getElementById('almAuthSubmit');
+const forgot=document.getElementById('almAuthForgot');
+const resetForm=document.getElementById('almAuthResetForm');
+const newPassword=document.getElementById('almAuthNewPassword');
+const confirmPassword=document.getElementById('almAuthConfirmPassword');
+const resetSubmit=document.getElementById('almAuthResetSubmit');
 const message=document.getElementById('almAuthMessage');
+let recoveryMode=location.hash.includes('type=recovery')||new URLSearchParams(location.search).get('type')==='recovery';
+function showRecoveryForm(){
+ recoveryMode=true;
+ form.style.display='none';
+ resetForm.style.display='block';
+ message.textContent='Enter and confirm your new password.';
+}
+function showSignInForm(text){
+ recoveryMode=false;
+ resetForm.style.display='none';
+ form.style.display='block';
+ message.textContent=text||'';
+}
 const signOutButton=document.getElementById('almAuthSignOut');
 let runtime;
 try{
@@ -69466,6 +69492,10 @@ try{
   import('./src/supabase-runtime.mjs')
  ]);
  runtime=createAlmRuntime({createClient});
+ runtime.auth.client.auth.onAuthStateChange((event)=>{
+  if(event==='PASSWORD_RECOVERY')showRecoveryForm();
+ });
+ if(recoveryMode)showRecoveryForm();
 }catch(error){
  message.textContent='Authentication components could not be loaded. Open ALM ERP through its HTTPS app URL and refresh. '+(error?.message||'');
  submit.disabled=true;
@@ -69492,12 +69522,24 @@ function showLogin(text){
 async function restore(){
  try{
   const session=await runtime.restore();
+  if(recoveryMode)return;
   if(session){exposeSession(session);return;}
   showLogin('');
  }catch(error){
   showLogin('Session could not be verified. Sign in again. '+(error?.message||''));
  }
 }
+forgot.addEventListener('click',async()=>{
+ const address=email.value.trim();
+ if(!address){message.textContent='Enter your ALM email address first.';email.focus();return;}
+ forgot.disabled=true;message.textContent='Sending password recovery email…';
+ try{
+  const redirectTo=location.origin+location.pathname;
+  await runtime.auth.requestPasswordReset(address,redirectTo);
+  message.textContent='Recovery email sent. Open the link in that email on this device to set a new password.';
+ }catch(error){message.textContent=error?.message||'Could not send recovery email.';}
+ finally{forgot.disabled=false;}
+});
 form.addEventListener('submit',async event=>{
  event.preventDefault();
  submit.disabled=true;submit.textContent='Signing in…';message.textContent='';
@@ -69507,6 +69549,20 @@ form.addEventListener('submit',async event=>{
   exposeSession(session);
  }catch(error){message.textContent=error?.message||'Sign in failed.';}
  finally{submit.disabled=false;submit.textContent='Sign in';}
+});
+resetForm.addEventListener('submit',async event=>{
+ event.preventDefault();
+ if(newPassword.value!==confirmPassword.value){message.textContent='The passwords do not match.';return;}
+ if(newPassword.value.length<8){message.textContent='Use at least 8 characters.';return;}
+ resetSubmit.disabled=true;resetSubmit.textContent='Updating…';message.textContent='';
+ try{
+  await runtime.auth.updatePassword(newPassword.value);
+  await runtime.signOut();
+  newPassword.value='';confirmPassword.value='';
+  showSignInForm('Password updated successfully. Sign in with your new password.');
+  history.replaceState(null,'',location.pathname);
+ }catch(error){message.textContent=error?.message||'Could not update password.';}
+ finally{resetSubmit.disabled=false;resetSubmit.textContent='Update password';}
 });
 signOutButton.addEventListener('click',async()=>{
  signOutButton.disabled=true;
