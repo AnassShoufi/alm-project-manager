@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script>document.documentElement.classList.add('alm-auth-pending');</script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ALM Project Manager</title>
@@ -7690,6 +7691,19 @@ div[style*="grid-template-columns"]{
 
     border:1px solid #DC2626 !important;
 }
+
+/* ALM Supabase authentication gate */
+html.alm-auth-pending body>*:not(#almAuthGate):not(#almAuthSignOut){visibility:hidden!important}
+#almAuthGate{position:fixed;inset:0;z-index:2147483000;background:#f4f6f8;display:flex;align-items:center;justify-content:center;padding:20px}
+#almAuthGate .alm-auth-card{width:min(420px,100%);background:#fff;border:1px solid #e1e5ea;border-radius:14px;padding:28px;box-shadow:0 18px 50px rgba(0,0,0,.12)}
+#almAuthGate h2{color:#17243a;margin:0 0 8px;font-size:24px}
+#almAuthGate p{color:#68788e;margin:0 0 18px;line-height:1.5}
+#almAuthGate label{display:block;font-size:13px;font-weight:700;color:#4d5d73;margin:12px 0 6px}
+#almAuthGate input{width:100%;padding:12px;border:1px solid #d4dae2;border-radius:7px;font-size:15px}
+#almAuthGate button{width:100%;margin-top:18px;border:0;border-radius:7px;padding:12px;background:#1976b8;color:#fff;font-weight:700;cursor:pointer}
+#almAuthGate button:disabled{opacity:.6;cursor:wait}
+#almAuthMessage{min-height:20px;margin-top:12px;font-size:13px;color:#b42318;white-space:pre-wrap}
+#almAuthSignOut{position:fixed;right:14px;top:14px;z-index:1500;border:0;border-radius:7px;padding:8px 12px;background:#17243a;color:#fff;cursor:pointer;display:none}
 </style>
 
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -25332,77 +25346,82 @@ function openProject(id){
    SAVE PROJECT
 ========================= */
 
-function saveProject(event){
+async function saveProject(event){
 
     event.preventDefault();
 
+    const form = document.getElementById("projectForm");
+    const submitButton = form?.querySelector('[type="submit"]');
+    if(submitButton?.disabled) return;
+
     const projectData = {
-
         name: document.getElementById("projectName").value.trim(),
-
         code: document.getElementById("projectCode").value.trim(),
-
         client: document.getElementById("client").value.trim(),
-
         manager: document.getElementById("manager").value.trim(),
-
         location: document.getElementById("location").value.trim(),
-
         contractValue: document.getElementById("contractValue").value,
-
         startDate: document.getElementById("startDate").value,
-
         completionDate: document.getElementById("completionDate").value,
         erpGoLiveDate: document.getElementById("erpGoLiveDate")?.value || "",
-previousWeeklyReportsArchive:
-    document.getElementById("previousWeeklyReportsArchive")?.value.trim() || "",
-
+        previousWeeklyReportsArchive: document.getElementById("previousWeeklyReportsArchive")?.value.trim() || "",
         status: document.getElementById("status").value,
-
-       progress: Number(document.getElementById("progress").value) || 0,
-
-description:
-    document.getElementById("description").value.trim(),
-
-erpGoLiveDate:
-    document.getElementById("erpGoLiveDate").value || "",
-
-previousWeeklyReportsArchive:
-    document.getElementById("previousWeeklyReportsArchive").value.trim() || ""
+        progress: Number(document.getElementById("progress").value) || 0,
+        description: document.getElementById("description").value.trim()
     };
 
+    const previousButtonText = submitButton?.textContent;
+    if(submitButton){ submitButton.disabled = true; submitButton.textContent = "Saving…"; }
 
-    if(editingId){
+    try{
+        const cloudMode = almSupabaseProjectsLoadState === "supabase-connected";
+        const runtime = window.almRuntime;
+        const currentProfile = window.almSession?.profile;
 
-        const index = projects.findIndex(p => p.id === editingId);
-
-        if(index !== -1){
-
-            projects[index] = {
-                ...projects[index],
-                ...projectData
-            };
-
+        if(cloudMode){
+            if(!runtime || !currentProfile || currentProfile.is_active !== true){
+                throw new Error("An active ALM session is required to save projects.");
+            }
+            const adapter = runtime.getProjectAdapter();
+            if(editingId){
+                const index = projects.findIndex(p => String(p.id) === String(editingId));
+                if(index === -1) throw new Error("The selected project is no longer available.");
+                const existing = projects[index];
+                if(!existing._supabaseId) throw new Error("This project has no Supabase UUID. Cloud update was stopped to avoid changing the wrong record.");
+                const saved = await adapter.update({...existing, ...projectData});
+                projects[index] = {...existing, ...saved};
+            }else{
+                const newProject = {id:Date.now(), ...projectData};
+                const saved = await adapter.create(newProject);
+                projects.push({...newProject, ...saved});
+            }
+            window.projects = projects;
+            const persisted = persist();
+            closeModal();
+            showDashboard();
+            if(!persisted){
+                alert("The project was saved in Supabase, but the browser backup could not be updated. Export a backup and check browser storage.");
+            }
+            return;
         }
 
-    }else{
+        if(editingId){
+            const index = projects.findIndex(p => String(p.id) === String(editingId));
+            if(index !== -1) projects[index] = {...projects[index], ...projectData};
+        }else{
+            projects.push({id:Date.now(), ...projectData});
+        }
 
-        projects.push({
-
-            id: Date.now(),
-
-            ...projectData
-
-        });
-
+        window.projects = projects;
+        persist();
+        closeModal();
+        showDashboard();
+    }catch(error){
+        console.error("Project save failed:", error);
+        alert("Project was not saved. No local project changes were applied.\n\n" + (error?.message || error));
+    }finally{
+        if(submitButton){ submitButton.disabled = false; submitButton.textContent = previousButtonText || "Save Project"; }
     }
-
-
-    persist();
-
-    closeModal();
-
-    showDashboard();
 }
 
 
@@ -25414,6 +25433,11 @@ async function deleteProject(id){
 
     const project = projects.find(p => String(p.id) === String(id));
     if(!project) return;
+
+    if(almSupabaseProjectsLoadState === "supabase-connected"){
+        alert("Cloud project deletion is not enabled yet. It will remain disabled until database delete permissions and dependent records/storage cleanup are verified.");
+        return;
+    }
 
     const confirmed = confirm(
         `Are you sure you want to delete "${project.name}" and its locally stored attachments?`
@@ -25625,13 +25649,7 @@ function persistDrawings(drawings){
    the real Login / Users system.
 */
 
-const currentUser = {
-
-    name: "Anass Shoufi",
-
-    role: "GM"
-
-};
+var currentUser = window.currentUser || { name: "", role: "" };
   
 /* =====================================================
    FLAGSHIP BUILDING IMAGE
@@ -25644,10 +25662,7 @@ const FLAGSHIP_IMAGE_KEY =
 
 function canChangeFlagshipImage(){
 
-    return (
-        currentUser &&
-        currentUser.name === "Anass Shoufi"
-    );
+    return Boolean(currentUser && (currentUser.role === "Admin" || currentUser.role === "Full Access"));
 
 }
 
@@ -26194,6 +26209,49 @@ function renderDrawingsPage(project){
 }
 
 
+
+/* =========================
+   SUPABASE PROJECT READ SYNC
+   Read-only: localStorage remains the browser backup.
+========================= */
+let almSupabaseProjectsLoadState = "local";
+async function loadSupabaseProjectsReadOnly(){
+    const runtime = window.almRuntime;
+    if(!runtime || typeof runtime.getProjectAdapter !== "function") return;
+    try{
+        const adapter = runtime.getProjectAdapter();
+        const cloudProjects = await adapter.list();
+        if(!Array.isArray(cloudProjects)) throw new Error("Supabase returned an invalid project list.");
+        const localById = new Map(projects.map(project => [String(project.id), project]));
+        projects = cloudProjects.map(cloudProject => {
+            const localProject = localById.get(String(cloudProject.id)) || {};
+            // Preserve local-only module data; Supabase supplies the project master fields.
+            return {...localProject, ...cloudProject};
+        });
+        window.projects = projects;
+        almSupabaseProjectsLoadState = "supabase-connected";
+        showDashboard();
+        const page = document.getElementById("pageContent");
+        if(page){
+            const notice = document.createElement("div");
+            notice.className = "alm-supabase-read-notice";
+            notice.style.cssText = "margin:0 0 16px;padding:10px 14px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;color:#334155;font-size:13px;";
+            notice.textContent = "Projects loaded from Supabase. Project master data is saved to the cloud; project modules and attachments remain browser-local until their integrations are completed.";
+            page.prepend(notice);
+        }
+        window.dispatchEvent(new CustomEvent("alm:projects-loaded"));
+        console.info("ALM: loaded", cloudProjects.length, "projects from Supabase in read-only mode.");
+    }catch(error){
+        almSupabaseProjectsLoadState = "local-fallback";
+        console.error("ALM Supabase project read failed; keeping local project data:", error);
+    }
+}
+window.addEventListener("alm:authenticated", () => {
+    loadSupabaseProjectsReadOnly();
+});
+window.addEventListener("alm:signed-out", () => {
+    almSupabaseProjectsLoadState = "local";
+});
 
 /* =========================
    INITIAL LOAD
@@ -69429,5 +69487,147 @@ startManagementMeetingReminderWatcher();
 })();
 </script>
 
+
+<script>document.documentElement.classList.add('alm-auth-pending');</script>
+<div id="almAuthGate" style="display:flex" role="dialog" aria-modal="true" aria-label="ALM ERP sign in">
+ <div class="alm-auth-card">
+  <h2>ALM ERP</h2>
+  <p>Sign in with your authorized ALM account.</p>
+  <form id="almAuthForm">
+   <label for="almAuthEmail">Email</label>
+   <input id="almAuthEmail" type="email" autocomplete="username" required>
+   <label for="almAuthPassword">Password</label>
+   <input id="almAuthPassword" type="password" autocomplete="current-password" required>
+   <button id="almAuthSubmit" type="submit">Sign in</button>
+   <button id="almAuthForgot" type="button" style="background:transparent;color:#1976b8;margin-top:8px;padding:4px;text-decoration:underline">Forgot password?</button>
+  </form>
+  <form id="almAuthResetForm" style="display:none">
+   <label for="almAuthNewPassword">New password</label>
+   <input id="almAuthNewPassword" type="password" autocomplete="new-password" minlength="8" required>
+   <label for="almAuthConfirmPassword">Confirm new password</label>
+   <input id="almAuthConfirmPassword" type="password" autocomplete="new-password" minlength="8" required>
+   <button id="almAuthResetSubmit" type="submit">Update password</button>
+  </form>
+  <div id="almAuthMessage" aria-live="polite"></div>
+ </div>
+</div>
+<button id="almAuthSignOut" type="button">Sign out</button>
+<script type="module">
+const gate=document.getElementById('almAuthGate');
+const form=document.getElementById('almAuthForm');
+const email=document.getElementById('almAuthEmail');
+const password=document.getElementById('almAuthPassword');
+const submit=document.getElementById('almAuthSubmit');
+const forgot=document.getElementById('almAuthForgot');
+const resetForm=document.getElementById('almAuthResetForm');
+const newPassword=document.getElementById('almAuthNewPassword');
+const confirmPassword=document.getElementById('almAuthConfirmPassword');
+const resetSubmit=document.getElementById('almAuthResetSubmit');
+const message=document.getElementById('almAuthMessage');
+let recoveryMode=location.hash.includes('type=recovery')||new URLSearchParams(location.search).get('type')==='recovery';
+function showRecoveryForm(){
+ recoveryMode=true;
+ form.style.display='none';
+ resetForm.style.display='block';
+ message.textContent='Enter and confirm your new password.';
+}
+function showSignInForm(text){
+ recoveryMode=false;
+ resetForm.style.display='none';
+ form.style.display='block';
+ message.textContent=text||'';
+}
+const signOutButton=document.getElementById('almAuthSignOut');
+let runtime;
+try{
+ const [{createClient},{createAlmRuntime}]=await Promise.all([
+  import('https://esm.sh/@supabase/supabase-js@2'),
+  import('./src/supabase-runtime.mjs'),
+  import('./src/supabase-documents-drawings-bridge.mjs'),
+  import('./src/supabase-operational-modules-bridge.mjs'),
+  import('./src/alm-user-management.mjs')
+ ]);
+ runtime=createAlmRuntime({createClient});
+ runtime.auth.client.auth.onAuthStateChange((event)=>{
+  if(event==='PASSWORD_RECOVERY')showRecoveryForm();
+ });
+ if(recoveryMode)showRecoveryForm();
+}catch(error){
+ message.textContent='Authentication components could not be loaded. Open ALM ERP through its HTTPS app URL and refresh. '+(error?.message||'');
+ submit.disabled=true;
+ throw error;
+}
+
+function exposeSession(session){
+ const p=session.profile;
+ window.currentUser={name:p.display_name,role:p.role==='super_admin'?'Admin':(p.role==='project_manager'?'Project Manager':'Full Access'),userId:p.user_id};
+ document.documentElement.classList.remove('alm-auth-pending');
+ gate.style.display='none';
+ signOutButton.style.display='block';
+ window.almRuntime=runtime;
+ window.almSession=session;
+ window.dispatchEvent(new CustomEvent('alm:authenticated',{detail:{profile:p}}));
+}
+function showLogin(text){
+ window.currentUser=null;
+ document.documentElement.classList.add('alm-auth-pending');
+ gate.style.display='flex';
+ signOutButton.style.display='none';
+ message.textContent=text||'';
+}
+async function restore(){
+ try{
+  const session=await runtime.restore();
+  if(recoveryMode)return;
+  if(session){exposeSession(session);return;}
+  showLogin('');
+ }catch(error){
+  showLogin('Session could not be verified. Sign in again. '+(error?.message||''));
+ }
+}
+forgot.addEventListener('click',async()=>{
+ const address=email.value.trim();
+ if(!address){message.textContent='Enter your ALM email address first.';email.focus();return;}
+ forgot.disabled=true;message.textContent='Sending password recovery email…';
+ try{
+  const redirectTo=location.origin+location.pathname;
+  await runtime.auth.requestPasswordReset(address,redirectTo);
+  message.textContent='Recovery email sent. Open the link in that email on this device to set a new password.';
+ }catch(error){message.textContent=error?.message||'Could not send recovery email.';}
+ finally{forgot.disabled=false;}
+});
+form.addEventListener('submit',async event=>{
+ event.preventDefault();
+ submit.disabled=true;submit.textContent='Signing in…';message.textContent='';
+ try{
+  const session=await runtime.signIn(email.value,password.value);
+  password.value='';
+  exposeSession(session);
+ }catch(error){message.textContent=error?.message||'Sign in failed.';}
+ finally{submit.disabled=false;submit.textContent='Sign in';}
+});
+resetForm.addEventListener('submit',async event=>{
+ event.preventDefault();
+ if(newPassword.value!==confirmPassword.value){message.textContent='The passwords do not match.';return;}
+ if(newPassword.value.length<8){message.textContent='Use at least 8 characters.';return;}
+ resetSubmit.disabled=true;resetSubmit.textContent='Updating…';message.textContent='';
+ try{
+  await runtime.auth.updatePassword(newPassword.value);
+  await runtime.signOut();
+  newPassword.value='';confirmPassword.value='';
+  showSignInForm('Password updated successfully. Sign in with your new password.');
+  history.replaceState(null,'',location.pathname);
+ }catch(error){message.textContent=error?.message||'Could not update password.';}
+ finally{resetSubmit.disabled=false;resetSubmit.textContent='Update password';}
+});
+signOutButton.addEventListener('click',async()=>{
+ signOutButton.disabled=true;
+ try{await runtime.signOut();showLogin('You have signed out.');}
+ catch(error){alert('Sign out failed: '+(error?.message||error));}
+ finally{signOutButton.disabled=false;}
+});
+window.almRuntime=runtime;
+restore();
+</script>
 </body>
 </html>
