@@ -39,6 +39,7 @@ create index if not exists user_project_access_active_lookup_idx
   where is_active = true;
 
 alter table public.user_project_access enable row level security;
+grant select, insert, update, delete on public.user_project_access to authenticated;
 
 -- 3) Authorization helpers. SECURITY DEFINER functions use an empty search_path.
 create or replace function public.alm_has_role(p_role text)
@@ -296,9 +297,10 @@ begin
   for pol in
     select policyname from pg_policies
     where schemaname='storage' and tablename='objects'
-      and coalesce(qual,'') ilike '%alm-files%'
-       or schemaname='storage' and tablename='objects'
-      and coalesce(with_check,'') ilike '%alm-files%'
+      and (
+        coalesce(qual,'') ilike '%alm-files%'
+        or coalesce(with_check,'') ilike '%alm-files%'
+      )
   loop
     execute format('drop policy %I on storage.objects', pol.policyname);
   end loop;
