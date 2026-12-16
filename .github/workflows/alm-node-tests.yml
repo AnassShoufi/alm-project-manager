@@ -1,0 +1,20 @@
+name: ALM ERP production candidate tests
+on:
+  push:
+    branches: [deploy-project-manager-ui]
+    paths:
+      - 'src/**'
+      - 'index.html'
+      - '.github/workflows/alm-node-tests.yml'
+  pull_request:
+    branches: [main]
+jobs:
+  node-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run ALM ERP auth, repository, storage and bridge tests
+        run: node --test src/supabase-auth-gateway.test.mjs src/supabase-repository.test.mjs src/supabase-storage.test.mjs src/supabase-runtime.test.mjs src/supabase-project-adapter.test.mjs src/supabase-operational-modules-bridge.test.mjs src/supabase-upload-coordinator.test.mjs src/alm-html-auth-gate.test.mjs
