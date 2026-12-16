@@ -72,6 +72,6 @@ export function canAccess(profile,module,action='view'){
  if(ADMIN_MODULES.has(module))return isAdmin;
  if(!OPERATIONAL_MODULES.has(module))return false;
  if(module==='projects'&&action==='delete')return isAdmin;
- if(isProjectManager)return action!=='delete';
+ if(isProjectManager)return true;
  return true;
 }
