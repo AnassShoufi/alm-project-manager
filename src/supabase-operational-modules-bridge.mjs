@@ -67,20 +67,44 @@ function localArray(project,table){
  if(!Array.isArray(project[key])) project[key]=[];
  return project[key];
 }
+const NUMERIC_FIELDS = new Set(["week_number","rain_stoppage_hours","manpower","invoice_value","wht_amount","payment_received","submitted_value"]);
+function stableValue(value){
+ if(Array.isArray(value)) return value.map(stableValue);
+ if(value&&typeof value==="object"){
+  return Object.fromEntries(Object.keys(value).sort().map(key=>[key,stableValue(value[key])]));
+ }
+ return value;
+}
+function sameDbValue(field,localValue,dbValue){
+ if(NUMERIC_FIELDS.has(field)){
+  const a=Number(localValue),b=Number(dbValue);
+  return Number.isFinite(a)&&Number.isFinite(b)&&a===b;
+ }
+ return JSON.stringify(stableValue(localValue))===JSON.stringify(stableValue(dbValue));
+}
+export function changedDbFields(payload,existing){
+ return Object.keys(payload).filter(key=>!sameDbValue(key,payload[key],existing?.[key]));
+}
 async function syncRows(ctx,table,rows){
  const dbRows=await ctx.repo.listProject(table,ctx.pid);
  const key=table==="equipment"?"legacy_equipment_id":"legacy_id";
  const byLegacy=new Map(dbRows.filter(r=>r[key]!=null).map(r=>[String(r[key]),r]));
- const localIds=new Set();
  for(const row of rows){
   if(!row.id) row.id=table.toUpperCase()+"-"+Date.now()+"-"+Math.random().toString(36).slice(2,8);
-  const id=String(row.id); localIds.add(id);
-  const payload=mapToDb(table,row), existing=byLegacy.get(id);
-  if(existing){ await ctx.repo.updateProject(table,ctx.pid,existing.id,payload); row._almSupabaseId=existing.id; }
-  else { const saved=await ctx.repo.insertProject(table,ctx.pid,payload); row._almSupabaseId=saved.id; }
+  const id=String(row.id),payload=mapToDb(table,row),existing=byLegacy.get(id);
+  if(existing){
+   const changed=changedDbFields(payload,existing);
+   if(changed.length){
+    const patch=Object.fromEntries(changed.map(field=>[field,payload[field]]));
+    await ctx.repo.updateProject(table,ctx.pid,existing.id,patch);
+   }
+   row._almSupabaseId=existing.id;
+  }else{
+   const saved=await ctx.repo.insertProject(table,ctx.pid,payload);
+   row._almSupabaseId=saved.id;
+  }
  }
- // Intentionally do not delete cloud rows merely because they are absent locally.
- // A partial/failed local load must never erase valid Supabase records.
+ // Never delete cloud rows merely because they are absent from a local snapshot.
 }
 async function syncStages(ctx,variation){
  const parent=await ctx.repo.listProject("variations",ctx.pid);
