@@ -19,7 +19,9 @@ async function syncNew(project, table, row, map) {
   if (!row || row._almSupabaseSynced) return;
   const {repo, projectId} = getCloudContext(project);
   const payload = map(row);
-  await repo.insertProject(table, projectId, {id:String(row.id), ...payload});
+  // Local UI IDs may be numeric or arbitrary strings; let Postgres generate its UUID.
+  const saved = await repo.insertProject(table, projectId, payload);
+  row._almSupabaseId = saved.id;
   row._almSupabaseSynced = true;
   if (typeof window.persist === 'function') window.persist();
 }
@@ -29,7 +31,8 @@ async function syncFile(project, table, row, file) {
   const storage = window.almRuntime.getStorage();
   const module = table === 'documents' ? 'documents' : 'drawings';
   const uploaded = await storage.uploadProjectFile({projectId,module,recordId:String(row.id),attachmentId:row.fileId||null,file});
-  await repo.updateProject(table, projectId, String(row.id), {
+  if (!row._almSupabaseId) throw new Error('The cloud record UUID is missing; refusing to update by local ID.');
+  await repo.updateProject(table, projectId, row._almSupabaseId, {
     storage_path: uploaded.path, file_name: file.name, file_type: file.type || 'application/octet-stream'
   });
   row._almSupabaseStoragePath = uploaded.path;
@@ -38,7 +41,8 @@ async function syncFile(project, table, row, file) {
 async function syncEdit(project, table, row, map) {
   if (!row || !row._almSupabaseSynced) return;
   const {repo, projectId} = getCloudContext(project);
-  await repo.updateProject(table, projectId, String(row.id), map(row));
+  if (!row._almSupabaseId) throw new Error('The cloud record UUID is missing; refusing to update by local ID.');
+  await repo.updateProject(table, projectId, row._almSupabaseId, map(row));
 }
 function wrap(name, handler) {
   const original = window[name];
