@@ -11,3 +11,21 @@ test('Inactive and unknown roles/modules/actions denied',()=>{assert.equal(canAc
 test('Auth gateway accepts initialized client without createClient',async()=>{const client={auth:{getSession:async()=>({data:{session:null},error:null}),getUser:async()=>({data:{user:null},error:null})}};const auth=createAlmAuth({uiClient:client});assert.equal(await auth.restoreSession(),null)});
 test('stale persisted session is cleared and treated as signed out',async()=>{let cleared=false;const client={auth:{getSession:async()=>({data:{session:{user:{id:'u1'}}},error:null}),getUser:async()=>({data:{user:null},error:{code:'AuthSessionMissingError',message:'Auth session missing!'}}),signOut:async(options)=>{cleared=options?.scope==='local';return {error:null}}}};const auth=createAlmAuth({uiClient:client});assert.equal(await auth.restoreSession(),null);assert.equal(cleared,true)});
 test('auth gateway rejects inactive app_users profile',async()=>{let signedOut=false;const client={auth:{signInWithPassword:async()=>({data:{user:{id:'u1'}},error:null}),signOut:async()=>{signedOut=true}},from:()=>({select:()=>({eq:()=>({maybeSingle:async()=>({data:{user_id:'u1',is_active:false,role:'full_access'},error:null})})})})};const auth=createAlmAuth({createClient:()=>client});await assert.rejects(()=>auth.signIn('a@b.com','pw'),/not an active/);assert.equal(signedOut,true)});
+
+const pm={user_id:'11111111-2222-4333-8444-555555555555',display_name:'Project Manager',role:'project_manager',is_active:true};
+test('Project Manager has operational CRUD but no project administration or tenders',()=>{
+ for(const action of ['view','add','edit','delete','upload']) assert.equal(canAccess(pm,'documents',action),true);
+ assert.equal(canAccess(pm,'projects','view'),true);
+ assert.equal(canAccess(pm,'projects','delete'),false);
+ assert.equal(canAccess(pm,'user_management','view'),false);
+ assert.equal(canAccess(pm,'tenders','view'),false);
+});
+test('Project Manager profile is accepted by Auth gateway',async()=>{
+ const client={
+  auth:{signInWithPassword:async()=>({data:{user:{id:pm.user_id}},error:null}),signOut:async()=>({error:null})},
+  from:()=>({select:()=>({eq:()=>({maybeSingle:async()=>({data:pm,error:null})})})})
+ };
+ const auth=createAlmAuth({createClient:()=>client});
+ const session=await auth.signIn('pm@example.com','password');
+ assert.equal(session.profile.role,'project_manager');
+});

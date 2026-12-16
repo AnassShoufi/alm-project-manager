@@ -28,7 +28,7 @@ export function createAlmAuth({createClient,uiClient}={}){
   const {data,error}=await client.from('app_users').select('user_id,display_name,role,is_active').eq('user_id',userId).maybeSingle();
   if(error)throw error;
   if(!data||!data.is_active){await client.auth.signOut();throw new Error('This account is not an active ALM ERP user.');}
-  if(!['super_admin','full_access'].includes(data.role)){await client.auth.signOut();throw new Error('This account has no supported ALM ERP role.');}
+  if(!['super_admin','full_access','project_manager'].includes(data.role)){await client.auth.signOut();throw new Error('This account has no supported ALM ERP role.');}
   return data;
  }
  async function restoreSession(){
@@ -66,11 +66,12 @@ export function createAlmAuth({createClient,uiClient}={}){
 }
 export function canAccess(profile,module,action='view'){
  if(!profile||profile.is_active!==true||!ACTIONS.has(action))return false;
- const isAdmin=profile.role==='super_admin',isFull=profile.role==='full_access';
- if(!isAdmin&&!isFull)return false;
+ const isAdmin=profile.role==='super_admin',isFull=profile.role==='full_access',isProjectManager=profile.role==='project_manager';
+ if(!isAdmin&&!isFull&&!isProjectManager)return false;
  if(module==='tenders')return TENDER_USER_IDS.has(profile.user_id)&&['view','add'].includes(action);
  if(ADMIN_MODULES.has(module))return isAdmin;
  if(!OPERATIONAL_MODULES.has(module))return false;
  if(module==='projects'&&action==='delete')return isAdmin;
+ if(isProjectManager)return true;
  return true;
 }

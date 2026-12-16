@@ -69544,7 +69544,8 @@ try{
   import('https://esm.sh/@supabase/supabase-js@2'),
   import('./src/supabase-runtime.mjs'),
   import('./src/supabase-documents-drawings-bridge.mjs'),
-  import('./src/supabase-operational-modules-bridge.mjs')
+  import('./src/supabase-operational-modules-bridge.mjs'),
+  import('./src/alm-user-management.mjs')
  ]);
  runtime=createAlmRuntime({createClient});
  runtime.auth.client.auth.onAuthStateChange((event)=>{
@@ -69559,7 +69560,7 @@ try{
 
 function exposeSession(session){
  const p=session.profile;
- window.currentUser={name:p.display_name,role:p.role==='super_admin'?'Admin':'Full Access',userId:p.user_id};
+ window.currentUser={name:p.display_name,role:p.role==='super_admin'?'Admin':(p.role==='project_manager'?'Project Manager':'Full Access'),userId:p.user_id};
  document.documentElement.classList.remove('alm-auth-pending');
  gate.style.display='none';
  signOutButton.style.display='block';
