@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 // The bridge registers browser events at module load; keep this test isolated from the DOM.
 globalThis.window = { addEventListener(){}, projects:[] };
-const {mapToDb,mapFromDb} = await import('./supabase-operational-modules-bridge.mjs');
+const {mapToDb,mapFromDb,changedDbFields} = await import('./supabase-operational-modules-bridge.mjs');
 
 test('weekly report maps every required JSON field and dates',()=>{
  const row=mapToDb('weekly_reports',{id:'wr-1',weekNumber:4,startDate:'2026-12-01',endDate:'2026-12-07'});
@@ -35,4 +35,15 @@ test('database hydration maps equipment and payment rows back to UI fields',()=>
  assert.equal(equipment.id,'eq-2');assert.equal(equipment._almSupabaseId,'uuid-e');assert.equal(equipment.brandModel,'P1');
  const payment=mapFromDb('payments',{id:'uuid-p',legacy_id:'pay-2',invoice_value:500,wht_amount:25,payment_received:100});
  assert.equal(payment.id,'pay-2');assert.equal(payment.invoiceValue,500);assert.equal(payment.whtAmount,25);
+});
+
+test('sync comparison ignores unchanged values and JSON key ordering',()=>{
+ const payload={invoice_value:1000,wht_amount:50,weather:{rain:0,sun:1},status:'Draft'};
+ const existing={invoice_value:'1000.00',wht_amount:50,weather:{sun:1,rain:0},status:'Draft'};
+ assert.deepEqual(changedDbFields(payload,existing),[]);
+});
+test('sync comparison returns only genuinely changed columns',()=>{
+ const payload={invoice_value:1200,wht_amount:50,status:'Submitted'};
+ const existing={invoice_value:'1000.00',wht_amount:50,status:'Draft'};
+ assert.deepEqual(changedDbFields(payload,existing),['invoice_value','status']);
 });
