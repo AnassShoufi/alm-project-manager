@@ -64,15 +64,30 @@ async function syncFile(project, table, row, file) {
   if (!file) return;
   const { repo, projectId, storage } = getCloudContext(project);
   const module = table === 'documents' ? 'documents' : 'drawings';
+  if (!row._almSupabaseId) throw new Error('The cloud record ID is missing; refusing to update by local ID.');
+  const previous = (await repo.listProject(table, projectId))
+    .find(item => String(item.id) === String(row._almSupabaseId));
   const uploaded = await storage.uploadProjectFile({
     projectId, module, recordId: String(row.id), attachmentId: row.fileId || null, file
   });
-  if (!row._almSupabaseId) throw new Error('The cloud record ID is missing; refusing to update by local ID.');
+  // Commit the new object reference before removing the previous attachment.
   await repo.updateProject(table, projectId, row._almSupabaseId, {
-    storage_path: uploaded.path, file_name: file.name, file_type: file.type || 'application/octet-stream'
+    storage_path: uploaded.path, file_name: file.name, file_type: file.type || 'application/octet-stream',
+    legacy_file_id: row.fileId == null ? String(row.id) : String(row.fileId)
   });
   row._almSupabaseStoragePath = uploaded.path;
   window.persist?.();
+  if (previous?.storage_path && previous.legacy_file_id &&
+      String(previous.legacy_file_id) !== String(row.fileId)) {
+    try {
+      await storage.removeProjectFile({
+        projectId, module, recordId: String(row.id),
+        attachmentId: String(previous.legacy_file_id), fileName: previous.file_name
+      });
+    } catch (error) {
+      console.warn('New attachment is active, but previous cloud attachment cleanup failed:', error);
+    }
+  }
 }
 async function syncEdit(project, table, row, map) {
   if (!row || !row._almSupabaseSynced) return;
