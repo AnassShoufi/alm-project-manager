@@ -65,7 +65,7 @@ async function syncFile(project, table, row, file) {
   const { repo, projectId, storage } = getCloudContext(project);
   const module = table === 'documents' ? 'documents' : 'drawings';
   const uploaded = await storage.uploadProjectFile({
-    projectId, module, recordId: String(row.id), attachmentId: row.fileId || null, file, upsert: true
+    projectId, module, recordId: String(row.id), attachmentId: row.fileId || null, file
   });
   if (!row._almSupabaseId) throw new Error('The cloud record ID is missing; refusing to update by local ID.');
   await repo.updateProject(table, projectId, row._almSupabaseId, {
@@ -106,8 +106,12 @@ async function hydrate() {
     ]) {
       const rows = await repo.listProject(table, projectId);
       const current = Array.isArray(project[key]) ? project[key] : [];
-      const local = new Map(current.map(r => [String(r.id), r]));
-      const cloud = rows.map(r => mapper(r, local.get(String(r.id)) || {}));
+      const local = new Map();
+      for (const row of current) {
+        local.set(String(row.id), row);
+        if (row.fileId != null) local.set(String(row.fileId), row);
+      }
+      const cloud = rows.map(r => mapper(r, local.get(String(r.id)) || local.get(String(r.legacy_file_id || '')) || {}));
       const seen = new Set(cloud.map(r => String(r.id)));
       for (const row of current) if (!seen.has(String(row.id))) cloud.push(row);
       project[key] = cloud;
