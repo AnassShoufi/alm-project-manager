@@ -10185,14 +10185,9 @@ function showProjects(){
 
                 <div>
 
-                    <h1>
-                        Project Portfolio
-                    </h1>
+                    <h1>${almIsProjectManager() ? "My Assigned Projects" : "Project Portfolio"}</h1>
 
-                    <p>
-                        Manage, monitor and control
-                        all ALM projects
-                    </p>
+                    <p>${almIsProjectManager() ? "View and manage projects assigned to your account" : "Manage, monitor and control all ALM projects"}</p>
 
                 </div>
 
@@ -66145,6 +66140,7 @@ window.showManagementTasks = function(){
 };
 
 function renderManagementModule(){
+    if(almIsProjectManager()){ alert("Access denied. Management Tasks are not available to Project Managers."); return; }
     const page = document.getElementById("pageContent");
     if(!page) return;
 
