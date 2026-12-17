@@ -17,4 +17,4 @@ jobs:
         with:
           node-version: 22
       - name: Run ALM ERP auth, repository, storage and bridge tests
-        run: node --test src/supabase-auth-gateway.test.mjs src/supabase-repository.test.mjs src/supabase-storage.test.mjs src/supabase-runtime.test.mjs src/supabase-project-adapter.test.mjs src/supabase-operational-modules-bridge.test.mjs src/supabase-upload-coordinator.test.mjs src/alm-html-auth-gate.test.mjs src/supabase-sync-notifications.test.mjs src/supabase-progress-pictures-bridge.test.mjs
+        run: node --test src/supabase-auth-gateway.test.mjs src/supabase-repository.test.mjs src/supabase-storage.test.mjs src/supabase-runtime.test.mjs src/supabase-project-adapter.test.mjs src/supabase-operational-modules-bridge.test.mjs src/supabase-upload-coordinator.test.mjs src/alm-html-auth-gate.test.mjs src/supabase-sync-notifications.test.mjs src/supabase-progress-pictures-bridge.test.mjs src/supabase-documents-drawings-bridge.test.mjs
