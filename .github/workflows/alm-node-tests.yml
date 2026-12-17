@@ -1,7 +1,7 @@
 name: ALM ERP production candidate tests
 on:
   push:
-    branches: [deploy-project-manager-ui]
+    branches: [main, deploy-project-manager-ui]
     paths:
       - 'src/**'
       - 'index.html'
