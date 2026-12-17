@@ -1,7 +1,7 @@
 name: ALM ERP production candidate tests
 on:
   push:
-    branches: [main, deploy-project-manager-ui]
+    branches: [main, deploy-project-manager-ui, fix/cloud-persistence-hardening]
     paths:
       - 'src/**'
       - 'index.html'
