@@ -151,11 +151,11 @@ function queueSync() {
     window.dispatchEvent(new CustomEvent('alm:sync-error',{detail:{message:error?.message||String(error)}}));
   });
 }
-async function deleteTodo(projectId,index) {
+async function deleteTodo(projectId,index,legacyId) {
   const p=(window.projects||[]).find(x=>String(x.id)===String(projectId));
-  const row=p?.todoList?.[index],ctx=p&&projectContext(p);
-  if(!row||!ctx)return;
-  const db=(await ctx.repo.listProject('project_todos',ctx.pid)).find(x=>String(x.legacy_id)===String(row.id));
+  const ctx=p&&projectContext(p);
+  if(!ctx||!legacyId)return;
+  const db=(await ctx.repo.listProject('project_todos',ctx.pid)).find(x=>String(x.legacy_id)===String(legacyId));
   if(db) await ctx.repo.deleteProject('project_todos',ctx.pid,db.id);
 }
 async function deleteSubcontractor(projectId,subcontractorId) {
@@ -211,10 +211,25 @@ function install() {
     const wrapped=function(...args){const result=original.apply(this,args);queueSync();return result;};
     wrapped.__almCloudPersistWrapped=true;window.persist=wrapped;
   }
-  wrapDelete('deleteTodoItem',deleteTodo,args=>{
-    const p=(window.projects||[]).find(x=>String(x.id)===String(args[0]));
-    return !p?.todoList?.some((x,i)=>i===Number(args[1]));
-  });
+  {
+    const original=window.deleteTodoItem;
+    if(typeof original==='function'&&!original.__almCloudDeleteWrapped){
+      const wrapped=function(projectId,index){
+        const p=(window.projects||[]).find(x=>String(x.id)===String(projectId));
+        const before=p?.todoList?.[Number(index)];
+        const result=original.apply(this,arguments);
+        const finish=async value=>{
+          const remains=before&&p?.todoList?.some(x=>String(x.id)===String(before.id));
+          if(before&&!remains) await deleteTodo(projectId,Number(index),before.id);
+          queueSync(); return value;
+        };
+        if(result&&typeof result.then==='function')return result.then(finish);
+        Promise.resolve().then(()=>finish(result)).catch(error=>window.dispatchEvent(new CustomEvent('alm:sync-error',{detail:{message:error?.message||String(error)}})));
+        return result;
+      };
+      wrapped.__almCloudDeleteWrapped=true;window.deleteTodoItem=wrapped;
+    }
+  }
   wrapDelete('deleteSubcontractor',deleteSubcontractor,args=>{
     const p=(window.projects||[]).find(x=>String(x.id)===String(args[0]));
     return !p?.subcontractors?.some(x=>String(x.id)===String(args[1]));
