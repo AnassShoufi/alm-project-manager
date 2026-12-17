@@ -163,9 +163,8 @@ async function deleteTodo(projectId,index,legacyId) {
 }
 async function deleteSubcontractor(projectId,subcontractorId) {
   const p=(window.projects||[]).find(x=>String(x.id)===String(projectId)),ctx=p&&projectContext(p);
-  const sub=p?.subcontractors?.find(x=>String(x.id)===String(subcontractorId));
-  if(!sub||!ctx)return;
-  const dbSub=(await ctx.repo.listProject('subcontractors',ctx.pid)).find(x=>String(x.legacy_id)===String(sub.id));
+  if(!ctx||!subcontractorId)return;
+  const dbSub=(await ctx.repo.listProject('subcontractors',ctx.pid)).find(x=>String(x.legacy_id)===String(subcontractorId));
   if(!dbSub)return;
   for(const wi of await ctx.repo.listSubcontractorWorkItems(ctx.pid,dbSub.id)) {
     for(const st of await ctx.repo.listSubcontractorStages(ctx.pid,wi.id)) await ctx.repo.deleteSubcontractorStage(ctx.pid,wi.id,st.id);
@@ -175,24 +174,19 @@ async function deleteSubcontractor(projectId,subcontractorId) {
 }
 async function deleteWorkItem(projectId,subcontractorId,workItemId) {
   const p=(window.projects||[]).find(x=>String(x.id)===String(projectId)),ctx=p&&projectContext(p);
-  const sub=p?.subcontractors?.find(x=>String(x.id)===String(subcontractorId));
-  const item=sub?.workItems?.find(x=>String(x.id)===String(workItemId));
-  if(!item||!ctx)return;
-  const dbSub=(await ctx.repo.listProject('subcontractors',ctx.pid)).find(x=>String(x.legacy_id)===String(sub.id));
-  const dbItem=dbSub&&(await ctx.repo.listSubcontractorWorkItems(ctx.pid,dbSub.id)).find(x=>String(x.legacy_id)===String(item.id));
+  if(!ctx||!subcontractorId||!workItemId)return;
+  const dbSub=(await ctx.repo.listProject('subcontractors',ctx.pid)).find(x=>String(x.legacy_id)===String(subcontractorId));
+  const dbItem=dbSub&&(await ctx.repo.listSubcontractorWorkItems(ctx.pid,dbSub.id)).find(x=>String(x.legacy_id)===String(workItemId));
   if(!dbItem)return;
   for(const st of await ctx.repo.listSubcontractorStages(ctx.pid,dbItem.id)) await ctx.repo.deleteSubcontractorStage(ctx.pid,dbItem.id,st.id);
   await ctx.repo.deleteSubcontractorWorkItem(ctx.pid,dbSub.id,dbItem.id);
 }
 async function deleteStage(projectId,subcontractorId,workItemId,stageId) {
   const p=(window.projects||[]).find(x=>String(x.id)===String(projectId)),ctx=p&&projectContext(p);
-  const sub=p?.subcontractors?.find(x=>String(x.id)===String(subcontractorId));
-  const item=sub?.workItems?.find(x=>String(x.id)===String(workItemId));
-  const stage=item?.stages?.find(x=>String(x.id)===String(stageId));
-  if(!stage||!ctx)return;
-  const dbSub=(await ctx.repo.listProject('subcontractors',ctx.pid)).find(x=>String(x.legacy_id)===String(sub.id));
-  const dbItem=dbSub&&(await ctx.repo.listSubcontractorWorkItems(ctx.pid,dbSub.id)).find(x=>String(x.legacy_id)===String(item.id));
-  const dbStage=dbItem&&(await ctx.repo.listSubcontractorStages(ctx.pid,dbItem.id)).find(x=>String(x.legacy_id)===String(stage.id));
+  if(!ctx||!subcontractorId||!workItemId||!stageId)return;
+  const dbSub=(await ctx.repo.listProject('subcontractors',ctx.pid)).find(x=>String(x.legacy_id)===String(subcontractorId));
+  const dbItem=dbSub&&(await ctx.repo.listSubcontractorWorkItems(ctx.pid,dbSub.id)).find(x=>String(x.legacy_id)===String(workItemId));
+  const dbStage=dbItem&&(await ctx.repo.listSubcontractorStages(ctx.pid,dbItem.id)).find(x=>String(x.legacy_id)===String(stageId));
   if(dbStage) await ctx.repo.deleteSubcontractorStage(ctx.pid,dbItem.id,dbStage.id);
 }
 function wrapDelete(name,handler,removed) {
