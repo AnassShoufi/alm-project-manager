@@ -20,3 +20,11 @@ test('BOQ file fingerprint changes when file content changes even if the filenam
  assert.notEqual(await boqFileFingerprint(original),await boqFileFingerprint(replacement));
  assert.equal(await boqFileFingerprint(original),await boqFileFingerprint(original));
 });
+
+test('report file fingerprint changes when attachment content changes',async()=>{
+ const {reportFileFingerprint}=await import('./supabase-boq-reports-bridge.mjs');
+ const original=new Blob(['first report']);
+ const replacement=new Blob(['replacement report']);
+ assert.notEqual(await reportFileFingerprint(original),await reportFileFingerprint(replacement));
+ assert.equal(await reportFileFingerprint(original),await reportFileFingerprint(original));
+});
