@@ -10070,7 +10070,7 @@ ${getFlagshipImage()
 
                         </button>
 
-${currentUser.name === "Anass Shoufi"
+${almCanManageFlagshipImage()
     ?
     `
     <button
@@ -25752,7 +25752,7 @@ function getFlagshipImage(){
     const client = window.almRuntime?.auth?.client;
     if(!client) return "";
     const { data } = client.storage.from(FLAGSHIP_BUCKET).getPublicUrl(FLAGSHIP_PATH);
-    return data?.publicUrl ? data.publicUrl + "?v=shared" : "";
+    return data?.publicUrl ? data.publicUrl + "?v=" + Date.now() : "";
 }
 
 async function almUploadFlagshipBlob(blob){
