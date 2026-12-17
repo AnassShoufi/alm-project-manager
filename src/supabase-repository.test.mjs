@@ -11,3 +11,27 @@ test('Anass can list and create tenders but edit/delete are not exposed',async()
 
 test('nested subcontractor work items are always resolved through a project-owned parent',async()=>{const m=mockClient();const r=createAlmRepository({client:m.client,getProfile:()=>wael});await r.listSubcontractorWorkItems('project-uuid','sub-uuid');assert.ok(m.calls.some(x=>x[0]==='from'&&x[1]==='subcontractors'));assert.ok(m.calls.some(x=>x[0]==='eq'&&x[1]==='project_id'&&x[2]==='project-uuid'));assert.ok(m.calls.some(x=>x[0]==='from'&&x[1]==='subcontractor_work_items'));assert.ok(m.calls.some(x=>x[0]==='eq'&&x[1]==='subcontractor_id'&&x[2]==='sub-uuid'))});
 test('nested variation stages are parent-scoped and no parent id can be overridden',async()=>{const m=mockClient();const r=createAlmRepository({client:m.client,getProfile:()=>wael});await r.listVariationPaymentStages('project-uuid','variation-uuid');assert.ok(m.calls.some(x=>x[0]==='eq'&&x[1]==='project_id'&&x[2]==='project-uuid'));assert.ok(m.calls.some(x=>x[0]==='eq'&&x[1]==='variation_id'&&x[2]==='variation-uuid'))});
+
+test('subcontractor work-item edits and deletes remain scoped to the verified parent',async()=>{
+ const m=mockClient();const r=createAlmRepository({client:m.client,getProfile:()=>wael});
+ await r.updateSubcontractorWorkItem('project-uuid','sub-uuid','item-uuid',{name:'Piling'});
+ assert.ok(m.calls.some(x=>x[0]==='from'&&x[1]==='subcontractors'));
+ assert.ok(m.calls.some(x=>x[0]==='from'&&x[1]==='subcontractor_work_items'));
+ assert.ok(m.calls.some(x=>x[0]==='eq'&&x[1]==='subcontractor_id'&&x[2]==='sub-uuid'));
+ await r.deleteSubcontractorWorkItem('project-uuid','sub-uuid','item-uuid');
+ assert.ok(m.calls.some(x=>x[0]==='delete'));
+});
+test('subcontractor stage edits and deletes verify project ownership through work item',async()=>{
+ const m=mockClient([{id:'work-1',subcontractor_id:'sub-1'}]);const r=createAlmRepository({client:m.client,getProfile:()=>wael});
+ await r.updateSubcontractorStage('project-uuid','work-1','stage-1',{paid:100});
+ assert.ok(m.calls.some(x=>x[0]==='from'&&x[1]==='subcontractors'));
+ assert.ok(m.calls.some(x=>x[0]==='from'&&x[1]==='subcontractor_progress_stages'));
+ assert.ok(m.calls.some(x=>x[0]==='eq'&&x[1]==='work_item_id'&&x[2]==='work-1'));
+ await r.deleteSubcontractorStage('project-uuid','work-1','stage-1');
+ assert.ok(m.calls.some(x=>x[0]==='delete'));
+});
+test('nested subcontractor methods reject immutable parent changes',async()=>{
+ const m=mockClient();const r=createAlmRepository({client:m.client,getProfile:()=>wael});
+ await assert.rejects(()=>r.updateSubcontractorWorkItem('project-uuid','sub-uuid','item-uuid',{subcontractor_id:'other'}),/immutable patch/);
+ await assert.rejects(()=>r.updateSubcontractorStage('project-uuid','work-uuid','stage-uuid',{work_item_id:'other'}),/immutable patch/);
+});
