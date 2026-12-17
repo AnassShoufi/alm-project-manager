@@ -38,9 +38,10 @@ export function stageToDb(row) {
 async function syncLegacyTable(ctx,table,rows,map) {
   const remote=await ctx.repo.listProject(table,ctx.pid);
   const key=new Map(remote.filter(r=>r.legacy_id!=null).map(r=>[String(r.legacy_id),r]));
+  const byId=new Map(remote.map(r=>[String(r.id),r]));
   for(const row of rows||[]) {
     if(row.id==null) continue;
-    const old=key.get(String(row.id)),payload=map(row);
+    const old=(row._almSupabaseId&&byId.get(String(row._almSupabaseId)))||key.get(String(row.id)),payload=map(row);
     if(old) {
       const patch={};
       for(const [k,v] of Object.entries(payload)) if(JSON.stringify(v??null)!==JSON.stringify(old[k]??null)) patch[k]=v;
@@ -64,8 +65,9 @@ async function syncSubcontractors(ctx) {
     const items=Array.isArray(sub.workItems)?sub.workItems:[];
     const dbItems=await ctx.repo.listSubcontractorWorkItems(ctx.pid,cloudSub.id);
     const itemMap=new Map(dbItems.filter(r=>r.legacy_id!=null).map(r=>[String(r.legacy_id),r]));
+    const itemById=new Map(dbItems.map(r=>[String(r.id),r]));
     for(const item of items) {
-      const payload=workItemToDb(item),old=itemMap.get(String(item.id));
+      const payload=workItemToDb(item),old=(item._almSupabaseId&&itemById.get(String(item._almSupabaseId)))||itemMap.get(String(item.id));
       let saved;
       if(old) {
         const patch={}; for(const [k,v] of Object.entries(payload)) if(JSON.stringify(v??null)!==JSON.stringify(old[k]??null)) patch[k]=v;
@@ -76,8 +78,9 @@ async function syncSubcontractors(ctx) {
       const stages=Array.isArray(item.stages)?item.stages:[];
       const dbStages=await ctx.repo.listSubcontractorStages(ctx.pid,saved.id);
       const stageMap=new Map(dbStages.filter(r=>r.legacy_id!=null).map(r=>[String(r.legacy_id),r]));
+      const stageById=new Map(dbStages.map(r=>[String(r.id),r]));
       for(const stage of stages) {
-        const sp=stageToDb(stage),prior=stageMap.get(String(stage.id));
+        const sp=stageToDb(stage),prior=(stage._almSupabaseId&&stageById.get(String(stage._almSupabaseId)))||stageMap.get(String(stage.id));
         if(prior) {
           const patch={}; for(const [k,v] of Object.entries(sp)) if(JSON.stringify(v??null)!==JSON.stringify(prior[k]??null)) patch[k]=v;
           if(Object.keys(patch).length) await ctx.repo.updateSubcontractorStage(ctx.pid,saved.id,prior.id,patch);
