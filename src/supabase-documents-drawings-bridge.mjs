@@ -112,6 +112,23 @@ async function hydrate() {
         if (row.fileId != null) local.set(String(row.fileId), row);
       }
       const cloud = rows.map(r => mapper(r, local.get(String(r.id)) || local.get(String(r.legacy_file_id || '')) || {}));
+      // Restore private Storage attachments into the existing per-browser IndexedDB file stores.
+      // This makes a second device able to open files after metadata hydration.
+      for (const row of cloud) {
+        if (!row._almSupabaseStoragePath || !row.fileId) continue;
+        const isDocument = table === 'documents';
+        const getLocalFile = isDocument ? window.getDocumentFile : window.getDrawingFile;
+        const saveLocalFile = isDocument ? window.saveDocumentFile : window.saveDrawingFile;
+        if (typeof getLocalFile !== 'function' || typeof saveLocalFile !== 'function') continue;
+        const localFile = await getLocalFile(String(row.fileId));
+        if (localFile) continue;
+        const module = isDocument ? 'documents' : 'drawings';
+        const downloaded = await storage.downloadProjectFile({
+          projectId, module, recordId: String(row.id),
+          attachmentId: String(row.fileId), fileName: row.fileName || undefined
+        });
+        if (downloaded?.file) await saveLocalFile(String(row.fileId), downloaded.file);
+      }
       const seen = new Set(cloud.map(r => String(r.id)));
       for (const row of current) if (!seen.has(String(row.id))) cloud.push(row);
       project[key] = cloud;
