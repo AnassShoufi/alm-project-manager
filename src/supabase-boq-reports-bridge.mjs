@@ -147,7 +147,8 @@ async function hydrate(){
 async function deleteReportCloud(projectId,report){
  const p=(window.projects||[]).find(x=>String(x.id)===String(projectId)),ctx=p&&ctxFor(p);if(!ctx||!report)return;
  const db=(await ctx.repo.listProject('report_files',ctx.pid)).find(r=>String(r.legacy_id)===String(report.id));if(!db)return;
- if(db.storage_path&&report.fileId)await ctx.storage.removeProjectFile({projectId:ctx.pid,module:'weekly_reports',recordId:db.id,attachmentId:report.fileId,fileName:report.fileName});
+ // Use the cloud attachment identity, not the possibly stale local IndexedDB metadata.
+ if(db.storage_path&&db.legacy_file_id)await ctx.storage.removeProjectFile({projectId:ctx.pid,module:'weekly_reports',recordId:db.id,attachmentId:db.legacy_file_id,fileName:db.file_name||report.fileName});
  await ctx.repo.deleteProject('report_files',ctx.pid,db.id);
 }
 async function deleteBoqCloud(projectId,row){
