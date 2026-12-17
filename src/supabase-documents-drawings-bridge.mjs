@@ -237,16 +237,26 @@ function install() {
   });
   wrap('deleteDocumentsFolder', async (original, args) => {
     const p = projectArg(args); if (!p) return original.apply(window, args);
-    const before = [...(p.documentsFolders || [])];
+    const before = JSON.parse(JSON.stringify(p.documentsFolders || []));
+    const beforeDocs = JSON.parse(JSON.stringify(p.documents || []));
     const result = await original.apply(window, args);
-    try { await syncFolderTreeChanges(p, 'documentsFolders', 'document_folders', before); } catch (e) { notifyCloudError(e); }
+    try {
+      const after = new Map((p.documents || []).map(row => [String(row.id), row]));
+      for (const old of beforeDocs) { const row = after.get(String(old.id)); if (row && JSON.stringify(old) !== JSON.stringify(row)) await syncEdit(p, 'documents', row, cloudDocumentPayload); }
+      await syncFolderTreeChanges(p, 'documentsFolders', 'document_folders', before);
+    } catch (e) { notifyCloudError(e); }
     return result;
   });
   wrap('deleteDrawingsFolder', async (original, args) => {
     const p = projectArg(args); if (!p) return original.apply(window, args);
-    const before = [...(p.drawingsFolders || [])];
+    const before = JSON.parse(JSON.stringify(p.drawingsFolders || []));
+    const beforeDrawings = JSON.parse(JSON.stringify(p.drawings || []));
     const result = await original.apply(window, args);
-    try { await syncFolderTreeChanges(p, 'drawingsFolders', 'drawing_folders', before); } catch (e) { notifyCloudError(e); }
+    try {
+      const after = new Map((p.drawings || []).map(row => [String(row.id), row]));
+      for (const old of beforeDrawings) { const row = after.get(String(old.id)); if (row && JSON.stringify(old) !== JSON.stringify(row)) await syncEdit(p, 'drawings', row, cloudDrawingPayload); }
+      await syncFolderTreeChanges(p, 'drawingsFolders', 'drawing_folders', before);
+    } catch (e) { notifyCloudError(e); }
     return result;
   });
   wrap('editDrawing', async (original, args) => {
