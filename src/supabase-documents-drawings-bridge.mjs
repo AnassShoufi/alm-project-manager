@@ -259,7 +259,11 @@ function install() {
     const result = await original.apply(window, args);
     try {
       const after = new Map((p.documents || []).map(row => [String(row.id), row]));
-      for (const old of beforeDocs) { const row = after.get(String(old.id)); if (row && JSON.stringify(old) !== JSON.stringify(row)) await syncEdit(p, 'documents', row, cloudDocumentPayload); }
+      for (const old of beforeDocs) {
+        const row = after.get(String(old.id));
+        if (row && JSON.stringify(old) !== JSON.stringify(row)) await syncEdit(p, 'documents', row, cloudDocumentPayload);
+        else if (!row && old._almSupabaseSynced) await syncDeletedFile(p, 'documents', old);
+      }
       await syncFolderTreeChanges(p, 'documentsFolders', 'document_folders', before);
     } catch (e) { notifyCloudError(e); }
     return result;
@@ -271,7 +275,11 @@ function install() {
     const result = await original.apply(window, args);
     try {
       const after = new Map((p.drawings || []).map(row => [String(row.id), row]));
-      for (const old of beforeDrawings) { const row = after.get(String(old.id)); if (row && JSON.stringify(old) !== JSON.stringify(row)) await syncEdit(p, 'drawings', row, cloudDrawingPayload); }
+      for (const old of beforeDrawings) {
+        const row = after.get(String(old.id));
+        if (row && JSON.stringify(old) !== JSON.stringify(row)) await syncEdit(p, 'drawings', row, cloudDrawingPayload);
+        else if (!row && old._almSupabaseSynced) await syncDeletedFile(p, 'drawings', old);
+      }
       await syncFolderTreeChanges(p, 'drawingsFolders', 'drawing_folders', before);
     } catch (e) { notifyCloudError(e); }
     return result;
