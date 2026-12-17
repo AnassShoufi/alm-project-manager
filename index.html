@@ -9040,9 +9040,9 @@ html.alm-auth-pending body>*:not(#almAuthGate):not(#almAuthSignOut){visibility:h
             <button class="active" onclick="showDashboard()">▦ Dashboard</button>
             <button onclick="showProjects()">▣ Projects</button>
             <button id="tendersNavButton" onclick="showTenders()">📑 Tenders</button>
-            <button onclick="showManagementTasks()">☑ Tasks</button>
+            <button id="tasksNavButton" onclick="showManagementTasks()">☑ Tasks</button>
 
-            <button>⚙ Settings</button>
+            <button id="settingsNavButton">⚙ Settings</button>
         </nav>
 
     </aside>
@@ -9055,7 +9055,7 @@ html.alm-auth-pending body>*:not(#almAuthGate):not(#almAuthSignOut){visibility:h
                 id="globalSearch"
                 class="search"
                 type="text"
-                placeholder="Search projects, tasks, documents..."
+                placeholder="Search projects, tasks, documents..." id="globalSearchInput"
                 oninput="searchProjects()"
             >
         </header>
@@ -9498,7 +9498,54 @@ function persist(){
    DASHBOARD
 ========================= */
 
+function almIsProjectManager(){
+    return window.almSession?.profile?.role === "project_manager";
+}
+function almApplyRoleUi(){
+    const isPM = almIsProjectManager();
+    const tasks = document.getElementById("tasksNavButton");
+    const settings = document.getElementById("settingsNavButton");
+    const tenders = document.getElementById("tendersNavButton");
+    const search = document.getElementById("globalSearchInput");
+    if(tasks) tasks.style.display = isPM ? "none" : "";
+    if(settings) settings.style.display = isPM ? "none" : "";
+    if(tenders) tenders.style.display = almCanAccessTenders() ? "" : "none";
+    if(search) search.placeholder = isPM ? "Search assigned projects and project records..." : "Search projects, tasks, documents...";
+}
+function renderProjectManagerDashboard(){
+    const page = document.getElementById("pageContent");
+    if(!page) return;
+    const assigned = Array.isArray(projects) ? projects : [];
+    const active = assigned.filter(p => String(p.status || "").toLowerCase() === "active").length;
+    const delayed = assigned.filter(p => String(p.status || "").toLowerCase() === "delayed").length;
+    const average = assigned.length ? Math.round(assigned.reduce((sum,p)=>sum+Number(p.progress||0),0)/assigned.length) : 0;
+    const rows = assigned.map(p => `
+      <tr><td><strong>${escapeHTML(p.name || "Unnamed Project")}</strong></td>
+      <td>${escapeHTML(p.client || "-")}</td><td>${Number(p.progress || 0)}%</td>
+      <td>${escapeHTML(p.status || "Active")}</td>
+      <td><button class="action-btn" onclick="openProject('${String(p.id).replace(/'/g,"\\'")}')">Open Project</button></td></tr>`).join("");
+    page.innerHTML = `
+      <div class="alm-dashboard">
+        <div class="alm-dashboard-hero"><div class="alm-dashboard-hero-content">
+          <h1>Welcome, ${escapeHTML(currentUser.name)}</h1><p>Your assigned project overview</p>
+        </div></div>
+        <div class="alm-kpi-grid">
+          <div class="alm-kpi"><div class="alm-kpi-label">Assigned Projects</div><div class="alm-kpi-number">${assigned.length}</div></div>
+          <div class="alm-kpi"><div class="alm-kpi-label">Active Projects</div><div class="alm-kpi-number">${active}</div></div>
+          <div class="alm-kpi"><div class="alm-kpi-label">Delayed Projects</div><div class="alm-kpi-number">${delayed}</div></div>
+          <div class="alm-kpi"><div class="alm-kpi-label">Average Progress</div><div class="alm-kpi-number">${average}%</div></div>
+        </div>
+        <div class="alm-dash-panel"><div class="alm-dash-panel-header"><div>
+          <div class="alm-dash-panel-title">My Assigned Projects</div>
+          <div class="alm-dash-panel-subtitle">Only projects assigned to your account</div>
+        </div></div><div class="alm-project-table-wrap"><table class="alm-project-table">
+          <thead><tr><th>Project</th><th>Client</th><th>Progress</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody>${rows || '<tr><td colspan="5">No projects have been assigned to your account yet.</td></tr>'}</tbody>
+        </table></div></div>
+      </div>`;
+}
 function showDashboard(){
+    if(almIsProjectManager()){ renderProjectManagerDashboard(); return; }
 
     const active =
         projects.filter(
@@ -10150,6 +10197,7 @@ function showProjects(){
                 </div>
 
 
+                ${almIsProjectManager() ? "" : `
                 <button
                     class="btn btn-primary"
                     onclick="openNewProject()"
@@ -10159,7 +10207,7 @@ function showProjects(){
                     "
                 >
                     + New Project
-                </button>
+                </button>`}
 
             </div>
 
@@ -23379,6 +23427,7 @@ function statusBadge(status){
 ========================= */
 
 function openNewProject(){
+    if(almIsProjectManager()){ alert("Access denied. Project Managers cannot create projects."); return; }
 
     editingId = null;
 
@@ -66089,6 +66138,7 @@ function managementMeetingBadge(value){
 }
 
 window.showManagementTasks = function(){
+    if(almIsProjectManager()){ alert("Access denied. Management Tasks are not available to Project Managers."); return; }
     document.querySelectorAll(".menu button").forEach(function(btn){ btn.classList.remove("active"); });
     currentManagementTab = "tasks";
     renderManagementModule();
@@ -69610,6 +69660,7 @@ function exposeSession(session){
  window.almRuntime=runtime;
  window.almSession=session;
  almApplyTenderUiAccess();
+ almApplyRoleUi();
  installAlmTenderActionGuards();
  window.dispatchEvent(new CustomEvent('alm:authenticated',{detail:{profile:p}}));
 }
