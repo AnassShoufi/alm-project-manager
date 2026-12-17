@@ -51,10 +51,22 @@ async function syncBOQs(ctx){
    if(Object.keys(patch).length)await ctx.repo.updateProject('boq_files',ctx.pid,old.id,patch);saved=old;
   }else saved=await ctx.repo.insertProject('boq_files',ctx.pid,payload);
   row._almSupabaseId=saved.id;
-  if(!saved.storage_path&&row.fileData){
+  if(row.fileData){
    const file=await dataUrlFile(row.fileData,row.fileName,row.fileType);
-   if(file){const up=await ctx.storage.uploadProjectFile({projectId:ctx.pid,module:'boq',recordId:saved.id,file});
-    await ctx.repo.updateProject('boq_files',ctx.pid,saved.id,{storage_path:up.path});row._almSupabaseStoragePath=up.path;}
+   const fileChanged=Boolean(file)&&(!saved.storage_path||
+    String(saved.file_name||'')!==String(row.fileName||''));
+   if(fileChanged){
+    const oldStoragePath=saved.storage_path||null,oldFileName=saved.file_name||null;
+    const up=await ctx.storage.uploadProjectFile({projectId:ctx.pid,module:'boq',recordId:saved.id,file});
+    await ctx.repo.updateProject('boq_files',ctx.pid,saved.id,{
+     storage_path:up.path,file_name:file.name,file_type:file.type||'application/octet-stream'
+    });
+    row._almSupabaseStoragePath=up.path;
+    if(oldStoragePath&&oldFileName&&oldStoragePath!==up.path){
+     try{await ctx.storage.removeProjectFile({projectId:ctx.pid,module:'boq',recordId:saved.id,fileName:oldFileName});}
+     catch(e){console.warn('New BOQ attachment is active, but previous cloud attachment cleanup failed:',e);}
+    }
+   }else row._almSupabaseStoragePath=saved.storage_path||null;
   }else row._almSupabaseStoragePath=saved.storage_path||null;
  }
 }
