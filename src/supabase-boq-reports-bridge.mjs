@@ -20,6 +20,12 @@ export function boqToDb(row){
   file_name:row.fileName||'Untitled',file_type:clean(row.fileType),uploaded_by:clean(row.uploadedBy),
   uploaded_date:clean(row.date)};
 }
+export async function boqFileFingerprint(dataUrl){
+ if(typeof dataUrl!=='string'||!dataUrl.startsWith('data:'))return null;
+ const bytes=new TextEncoder().encode(dataUrl);
+ const digest=await crypto.subtle.digest('SHA-256',bytes);
+ return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+}
 function emitError(e){
  console.error('ALM BOQ/Reports cloud sync failed:',e);
  window.dispatchEvent(new CustomEvent('alm:sync-error',{detail:{message:e?.message||String(e)}}));
@@ -53,8 +59,10 @@ async function syncBOQs(ctx){
   row._almSupabaseId=saved.id;
   if(row.fileData){
    const file=await dataUrlFile(row.fileData,row.fileName,row.fileType);
+   const fingerprint=await boqFileFingerprint(row.fileData);
    const fileChanged=Boolean(file)&&(!saved.storage_path||
-    String(saved.file_name||'')!==String(row.fileName||''));
+    String(saved.file_name||'')!==String(row.fileName||'')||
+    String(row._almSupabaseFileFingerprint||'')!==fingerprint);
    if(fileChanged){
     const oldStoragePath=saved.storage_path||null,oldFileName=saved.file_name||null;
     const up=await ctx.storage.uploadProjectFile({projectId:ctx.pid,module:'boq',recordId:saved.id,file});
@@ -62,6 +70,7 @@ async function syncBOQs(ctx){
      storage_path:up.path,file_name:file.name,file_type:file.type||'application/octet-stream'
     });
     row._almSupabaseStoragePath=up.path;
+    row._almSupabaseFileFingerprint=fingerprint;
     if(oldStoragePath&&oldFileName&&oldStoragePath!==up.path){
      try{await ctx.storage.removeProjectFile({projectId:ctx.pid,module:'boq',recordId:saved.id,fileName:oldFileName});}
      catch(e){console.warn('New BOQ attachment is active, but previous cloud attachment cleanup failed:',e);}
