@@ -79,6 +79,11 @@ async function syncBOQs(ctx){
   }else row._almSupabaseStoragePath=saved.storage_path||null;
  }
 }
+export async function reportFileFingerprint(file){
+ if(!file||typeof file.arrayBuffer!=='function')return null;
+ const digest=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
+ return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+}
 async function getReportBlob(row){
  let file=pendingReportFiles.get(String(row.fileId));
  if(!file&&typeof window.getReportFile==='function')file=await window.getReportFile(row.fileId);
@@ -96,12 +101,14 @@ async function syncReports(ctx){
   }else saved=await ctx.repo.insertProject('report_files',ctx.pid,payload);
   row._almSupabaseId=saved.id;
   const file=await getReportBlob(row);
-  if(file&&(!saved.storage_path||String(saved.legacy_file_id)!==String(row.fileId))){
+  const fingerprint=await reportFileFingerprint(file);
+  if(file&&(!saved.storage_path||String(saved.legacy_file_id)!==String(row.fileId)||
+    String(row._almSupabaseFileFingerprint||'')!==String(fingerprint||''))){
    const uploaded=await ctx.storage.uploadProjectFile({projectId:ctx.pid,module:'weekly_reports',recordId:saved.id,
-    attachmentId:row.fileId||null,file});
+    attachmentId:row.fileId||null,file,upsert:true});
    await ctx.repo.updateProject('report_files',ctx.pid,saved.id,{storage_path:uploaded.path,file_name:file.name,
     file_type:file.type||'application/octet-stream'});
-   row._almSupabaseStoragePath=uploaded.path;pendingReportFiles.delete(String(row.fileId));
+   row._almSupabaseStoragePath=uploaded.path;row._almSupabaseFileFingerprint=fingerprint;window.persist?.();pendingReportFiles.delete(String(row.fileId));
    if(old?.storage_path&&old.legacy_file_id&&String(old.legacy_file_id)!==String(row.fileId)){
     try{await ctx.storage.removeProjectFile({projectId:ctx.pid,module:'weekly_reports',recordId:saved.id,
       attachmentId:old.legacy_file_id,fileName:old.file_name});}catch(e){console.warn('Old report attachment cleanup failed',e);}
