@@ -9526,9 +9526,29 @@ function renderProjectManagerDashboard(){
       <td><button class="action-btn" onclick="openProject('${String(p.id).replace(/'/g,"\\'")}')">Open Project</button></td></tr>`).join("");
     page.innerHTML = `
       <div class="alm-dashboard">
-        <div class="alm-dashboard-hero"><div class="alm-dashboard-hero-content">
-          <h1>Welcome, ${escapeHTML(currentUser.name)}</h1><p>Your assigned project overview</p>
-        </div></div>
+        <div class="alm-dashboard-hero">
+          ${getFlagshipImage()
+            ? `
+              <img
+                src="${getFlagshipImage()}"
+                class="alm-welcome-building"
+                alt="ALM Flagship Building"
+              >
+            `
+            : ``
+          }
+          <div class="alm-dashboard-hero-content">
+            <h1>Good Morning, ${escapeHTML(currentUser.name)}</h1>
+            <p>
+              ALM Engineering & Contracting
+              — Executive Project Overview
+            </p>
+            <div class="alm-dashboard-hero hero-sub">
+              <span class="alm-status-dot"></span>
+              ALM Project Manager is running normally
+            </div>
+          </div>
+        </div>
         <div class="alm-kpi-grid">
           <div class="alm-kpi"><div class="alm-kpi-label">Assigned Projects</div><div class="alm-kpi-number">${assigned.length}</div></div>
           <div class="alm-kpi"><div class="alm-kpi-label">Active Projects</div><div class="alm-kpi-number">${active}</div></div>
@@ -10050,7 +10070,7 @@ ${getFlagshipImage()
 
                         </button>
 
-${currentUser.name === "Anass Shoufi"
+${almCanManageFlagshipImage()
     ?
     `
     <button
@@ -25719,206 +25739,108 @@ window.addEventListener("alm:authenticated", almApplyTenderUiAccess);
    ADMIN ONLY — ANASS SHOUFI
 ===================================================== */
 
-const FLAGSHIP_IMAGE_KEY =
-    "alm_flagship_building_image";
+const FLAGSHIP_IMAGE_KEY = "alm_flagship_building_image";
+const FLAGSHIP_BUCKET = "alm-brand-assets";
+const FLAGSHIP_PATH = "flagship/alm-flagship-building.jpg";
 
-
-function canChangeFlagshipImage(){
-
-    return Boolean(currentUser && (currentUser.role === "Admin" || currentUser.role === "Full Access"));
-
+function almCanManageFlagshipImage(){
+    const profile = window.almSession?.profile;
+    return Boolean(profile && profile.is_active === true && profile.role === "super_admin");
 }
-
 
 function getFlagshipImage(){
-
-    return localStorage.getItem(
-        FLAGSHIP_IMAGE_KEY
-    ) || "";
-
+    const client = window.almRuntime?.auth?.client;
+    if(!client) return "";
+    const { data } = client.storage.from(FLAGSHIP_BUCKET).getPublicUrl(FLAGSHIP_PATH);
+    return data?.publicUrl ? data.publicUrl + "?v=" + Date.now() : "";
 }
 
+async function almUploadFlagshipBlob(blob){
+    const client = window.almRuntime?.auth?.client;
+    if(!client || !almCanManageFlagshipImage()) {
+        throw new Error("Only an active Super Admin can update the Flagship Building image.");
+    }
+    const { error } = await client.storage.from(FLAGSHIP_BUCKET).upload(FLAGSHIP_PATH, blob, {
+        contentType: "image/jpeg",
+        cacheControl: "3600",
+        upsert: true
+    });
+    if(error) throw error;
+    return true;
+}
 
-/* =====================================================
-   UPLOAD / SAVE FLAGSHIP IMAGE
-===================================================== */
+/* Migrate the previous browser-local image once, so the existing
+   Super Admin browser does not lose its current flagship image. */
+async function almMigrateLegacyFlagshipImage(){
+    if(!almCanManageFlagshipImage()) return;
+    const legacy = localStorage.getItem(FLAGSHIP_IMAGE_KEY);
+    if(!legacy || legacy.startsWith("https://")) return;
+    try{
+        const response = await fetch(legacy);
+        if(!response.ok) throw new Error("Could not read the previously saved image.");
+        const blob = await response.blob();
+        await almUploadFlagshipBlob(blob);
+        localStorage.removeItem(FLAGSHIP_IMAGE_KEY);
+        if(typeof showDashboard === "function") showDashboard();
+    }catch(error){
+        console.error("Flagship image migration failed:", error);
+    }
+}
+window.addEventListener("alm:authenticated", () => {
+    almMigrateLegacyFlagshipImage();
+});
 
-window.handleFlagshipImageUpload =
-function(input){
-
-    if(!canChangeFlagshipImage()){
-
-        alert(
-            "Only Anass Shoufi can change the Flagship Building image."
-        );
-
-        if(input){
-            input.value = "";
-        }
-
+window.handleFlagshipImageUpload = async function(input){
+    if(!almCanManageFlagshipImage()){
+        alert("Only an active Super Admin can change the Flagship Building image.");
+        if(input) input.value = "";
         return;
     }
-
-
-    if(
-        !input ||
-        !input.files ||
-        !input.files[0]
-    ){
-
-        return;
-    }
-
-
-    const file = input.files[0];
-
-
+    const file = input?.files?.[0];
+    if(!file) return;
     if(!file.type.startsWith("image/")){
-
-        alert(
-            "Please select a valid image file."
-        );
-
+        alert("Please select a valid image file.");
         input.value = "";
-
         return;
     }
 
+    const reader = new FileReader();
+    reader.onload = function(event){
+        const image = new Image();
+        image.onload = async function(){
+            const maxWidth = 1400, maxHeight = 800;
+            const scale = Math.min(1, maxWidth / image.naturalWidth, maxHeight / image.naturalHeight);
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+            canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
 
-    const reader =
-        new FileReader();
-
-
-    reader.onload =
-    function(event){
-
-        const source =
-            event.target.result;
-
-
-        const image =
-            new Image();
-
-
-        image.onload =
-        function(){
-
-            /*
-               Compress the image before storing it.
-               This keeps localStorage small.
-            */
-
-            const maxWidth = 1400;
-            const maxHeight = 800;
-
-
-            const scale =
-                Math.min(
-                    1,
-                    maxWidth / image.naturalWidth,
-                    maxHeight / image.naturalHeight
-                );
-
-
-            const canvas =
-                document.createElement(
-                    "canvas"
-                );
-
-
-            canvas.width =
-                Math.max(
-                    1,
-                    Math.round(
-                        image.naturalWidth * scale
-                    )
-                );
-
-
-            canvas.height =
-                Math.max(
-                    1,
-                    Math.round(
-                        image.naturalHeight * scale
-                    )
-                );
-
-
-            const ctx =
-                canvas.getContext("2d");
-
-
-            ctx.drawImage(
-                image,
-                0,
-                0,
-                canvas.width,
-                canvas.height
-            );
-
-
-            const compressedImage =
-                canvas.toDataURL(
-                    "image/jpeg",
-                    0.82
-                );
-
-
-            try{
-
-                localStorage.setItem(
-                    FLAGSHIP_IMAGE_KEY,
-                    compressedImage
-                );
-
-            }catch(error){
-
-                alert(
-                    "The Flagship Building image could not be saved. Please use a smaller image."
-                );
-
-                input.value = "";
-
-                return;
-            }
-
-
-            /*
-               Refresh Dashboard immediately.
-            */
-
-            showDashboard();
-
-
-            /*
-               Clear the file input so the
-               same image can be selected again.
-            */
-
-            input.value = "";
-
+            canvas.toBlob(async function(blob){
+                if(!blob){
+                    alert("The selected image could not be processed.");
+                    input.value = "";
+                    return;
+                }
+                try{
+                    await almUploadFlagshipBlob(blob);
+                    alert("Flagship Building image updated for all ALM users.");
+                    showDashboard();
+                }catch(error){
+                    console.error("Flagship image upload failed:", error);
+                    alert("The image could not be uploaded to shared storage. " + (error?.message || ""));
+                }finally{
+                    input.value = "";
+                }
+            }, "image/jpeg", 0.84);
         };
-
-
-        image.onerror =
-        function(){
-
-            alert(
-                "The selected image could not be loaded."
-            );
-
+        image.onerror = function(){
+            alert("The selected image could not be loaded.");
             input.value = "";
-
         };
-
-
-        image.src = source;
-
+        image.src = event.target.result;
     };
-
-
     reader.readAsDataURL(file);
-
 };
 
 /* =========================
