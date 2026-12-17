@@ -68,7 +68,7 @@ async function syncFile(project, table, row, file) {
   const previous = (await repo.listProject(table, projectId))
     .find(item => String(item.id) === String(row._almSupabaseId));
   const uploaded = await storage.uploadProjectFile({
-    projectId, module, recordId: String(row.id), attachmentId: row.fileId || null, file
+    projectId, module, recordId: String(row.id), attachmentId: row.fileId || null, file, upsert: true
   });
   // Commit the new object reference before removing the previous attachment.
   await repo.updateProject(table, projectId, row._almSupabaseId, {
