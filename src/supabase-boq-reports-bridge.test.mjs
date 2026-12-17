@@ -12,3 +12,11 @@ test('BOQ mapper preserves UUID identity and folder relation',()=>{
  const r=boqToDb({id:'11111111-1111-4111-8111-111111111111',folderId:'f1',fileName:'boq.xlsx'});
  assert.equal(r.id,'11111111-1111-4111-8111-111111111111');assert.equal(r.folder_id,'f1');assert.equal(r.file_name,'boq.xlsx');
 });
+
+test('BOQ file fingerprint changes when file content changes even if the filename stays the same',async()=>{
+ const {boqFileFingerprint}=await import('./supabase-boq-reports-bridge.mjs');
+ const original='data:application/pdf;base64,QUJD';
+ const replacement='data:application/pdf;base64,REVG';
+ assert.notEqual(await boqFileFingerprint(original),await boqFileFingerprint(replacement));
+ assert.equal(await boqFileFingerprint(original),await boqFileFingerprint(original));
+});
