@@ -65,7 +65,7 @@ async function syncBOQs(ctx){
     String(row._almSupabaseFileFingerprint||'')!==fingerprint);
    if(fileChanged){
     const oldStoragePath=saved.storage_path||null,oldFileName=saved.file_name||null;
-    const up=await ctx.storage.uploadProjectFile({projectId:ctx.pid,module:'boq',recordId:saved.id,file});
+    const up=await ctx.storage.uploadProjectFile({projectId:ctx.pid,module:'boq',recordId:saved.id,file,upsert:true});
     await ctx.repo.updateProject('boq_files',ctx.pid,saved.id,{
      storage_path:up.path,file_name:file.name,file_type:file.type||'application/octet-stream'
     });
