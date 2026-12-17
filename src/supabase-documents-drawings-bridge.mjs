@@ -119,6 +119,49 @@ async function hydrate() {
   }
   window.persist?.();
 }
+
+async function syncDeletedFile(project, table, row) {
+  if (!row?._almSupabaseSynced || !row._almSupabaseId) return;
+  const { repo, projectId, storage } = getCloudContext(project);
+  const module = table === 'documents' ? 'documents' : 'drawings';
+  if (row.fileName && row.fileId) {
+    await storage.removeProjectFile({
+      projectId, module, recordId: String(row.id),
+      attachmentId: String(row.fileId), fileName: row.fileName
+    });
+  }
+  await repo.deleteProject(table, projectId, row._almSupabaseId);
+}
+async function syncDeletedFolder(project, table, row) {
+  if (!row?._almSupabaseSynced || !row._almSupabaseId) return;
+  const { repo, projectId } = getCloudContext(project);
+  await repo.deleteProject(table, projectId, row._almSupabaseId);
+}
+async function syncFolderTreeChanges(project, key, table, beforeRows) {
+  const afterRows = Array.isArray(project[key]) ? project[key] : [];
+  const afterById = new Map(afterRows.map(row => [String(row.id), row]));
+  // Persist moved/renamed records before deleting parents, avoiding dangling FK references.
+  const changed = beforeRows.filter(old => {
+    const now = afterById.get(String(old.id));
+    return now && JSON.stringify(now) !== JSON.stringify(old);
+  });
+  for (const row of changed) {
+    if (row._almSupabaseSynced) await syncEdit(project, table, row, cloudFolderPayload);
+    else await syncNew(project, table, row, cloudFolderPayload);
+  }
+  const removed = beforeRows.filter(old => !afterById.has(String(old.id)));
+  const depth = row => {
+    let d = 0, parent = row.parentId, seen = new Set();
+    while (parent != null && !seen.has(String(parent))) {
+      seen.add(String(parent)); d++;
+      parent = beforeRows.find(x => String(x.id) === String(parent))?.parentId ?? null;
+    }
+    return d;
+  };
+  removed.sort((a,b) => depth(b)-depth(a));
+  for (const row of removed) await syncDeletedFolder(project, table, row);
+}
+
 function install() {
   if (!window.almSession || !window.almRuntime) return;
   for (const [name, key, table] of [
@@ -174,6 +217,36 @@ function install() {
     const result = original.apply(window, args);
     const row = (p.documents || []).find(x => String(x.id) === String(args[1]));
     if (row) try { await syncEdit(p, 'documents', row, cloudDocumentPayload); } catch (e) { notifyCloudError(e); }
+    return result;
+  });
+  wrap('deleteDocument', async (original, args) => {
+    const p = projectArg(args); if (!p) return original.apply(window, args);
+    const row = (p.documents || []).find(x => String(x.id) === String(args[1]));
+    const result = await original.apply(window, args);
+    const remains = (p.documents || []).some(x => String(x.id) === String(args[1]));
+    if (row && !remains) try { await syncDeletedFile(p, 'documents', row); } catch (e) { notifyCloudError(e); }
+    return result;
+  });
+  wrap('deleteDrawing', async (original, args) => {
+    const p = projectArg(args); if (!p) return original.apply(window, args);
+    const row = (p.drawings || []).find(x => String(x.id) === String(args[1]));
+    const result = await original.apply(window, args);
+    const remains = (p.drawings || []).some(x => String(x.id) === String(args[1]));
+    if (row && !remains) try { await syncDeletedFile(p, 'drawings', row); } catch (e) { notifyCloudError(e); }
+    return result;
+  });
+  wrap('deleteDocumentsFolder', async (original, args) => {
+    const p = projectArg(args); if (!p) return original.apply(window, args);
+    const before = [...(p.documentsFolders || [])];
+    const result = await original.apply(window, args);
+    try { await syncFolderTreeChanges(p, 'documentsFolders', 'document_folders', before); } catch (e) { notifyCloudError(e); }
+    return result;
+  });
+  wrap('deleteDrawingsFolder', async (original, args) => {
+    const p = projectArg(args); if (!p) return original.apply(window, args);
+    const before = [...(p.drawingsFolders || [])];
+    const result = await original.apply(window, args);
+    try { await syncFolderTreeChanges(p, 'drawingsFolders', 'drawing_folders', before); } catch (e) { notifyCloudError(e); }
     return result;
   });
   wrap('editDrawing', async (original, args) => {
