@@ -9039,7 +9039,7 @@ html.alm-auth-pending body>*:not(#almAuthGate):not(#almAuthSignOut){visibility:h
         <nav class="menu">
             <button class="active" onclick="showDashboard()">▦ Dashboard</button>
             <button onclick="showProjects()">▣ Projects</button>
-            <button onclick="showTenders()">📑 Tenders</button>
+            <button id="tendersNavButton" onclick="showTenders()">📑 Tenders</button>
             <button onclick="showManagementTasks()">☑ Tasks</button>
 
             <button>⚙ Settings</button>
@@ -9975,6 +9975,7 @@ ${getFlagshipImage()
                         </button>
 
 
+                        ${almCanAccessTenders() ? `
                         <button
                             class="alm-quick-action"
                             onclick="showTenders()"
@@ -9987,7 +9988,7 @@ ${getFlagshipImage()
                             Tender Management
 
                         </button>
-
+                        ` : ``}
 
                         <button
                             class="alm-quick-action"
@@ -25650,7 +25651,25 @@ function persistDrawings(drawings){
 */
 
 var currentUser = window.currentUser || { name: "", role: "" };
-  
+
+function almCanAccessTenders(){
+    const profile = window.almSession?.profile;
+    const allowedUserIds = new Set([
+        "683b4481-f0bf-4752-b3bf-a846c0d0617b",
+        "3146d9b3-9613-4a1a-bc39-b1d50774c0c9",
+        "02e677b3-1b2e-43a5-9393-c29ef2acbd01"
+    ]);
+    return Boolean(profile && profile.is_active === true &&
+        allowedUserIds.has(profile.user_id) &&
+        ["super_admin", "full_access"].includes(profile.role));
+}
+function almApplyTenderUiAccess(){
+    const allowed = almCanAccessTenders();
+    const nav = document.getElementById("tendersNavButton");
+    if(nav) nav.style.display = allowed ? "" : "none";
+}
+window.addEventListener("alm:authenticated", almApplyTenderUiAccess);
+
 /* =====================================================
    FLAGSHIP BUILDING IMAGE
    ADMIN ONLY — ANASS SHOUFI
@@ -63354,6 +63373,11 @@ function createTenderFolders(){
 
 window.showTenders = function(){
 
+    if(!almCanAccessTenders()){
+        alert("Access denied. Tenders are restricted to Anass, Wael and Karim.");
+        return;
+    }
+
     tenders.forEach(function(tender){
         ensureTenderInfo(tender);
     });
@@ -63742,6 +63766,11 @@ window.addNewTender = function(){
 ========================= */
 
 window.openTender = function(tenderId){
+
+    if(!almCanAccessTenders()){
+        alert("Access denied. Tenders are restricted to Anass, Wael and Karim.");
+        return;
+    }
 
     const tender =
         tenders.find(function(t){
@@ -69558,6 +69587,20 @@ try{
  throw error;
 }
 
+function installAlmTenderActionGuards(){
+ const names=["addNewTender","openTender","openTenderFolder","addTenderDocument","updateTenderDocumentStatus","viewTenderDocument","downloadTenderDocument","deleteTenderDocument","editTenderInfo","saveEditedTender","renameTender","deleteTender","saveTenderClientDrive","saveTenderTechnicalDrive"];
+ names.forEach(name=>{
+  const original=window[name];
+  if(typeof original!=="function"||original.__almTenderGuarded)return;
+  const guarded=function(...args){
+   if(!almCanAccessTenders()){alert("Access denied. Tenders are restricted to Anass, Wael and Karim.");return;}
+   return original.apply(this,args);
+  };
+  guarded.__almTenderGuarded=true;
+  window[name]=guarded;
+ });
+}
+
 function exposeSession(session){
  const p=session.profile;
  window.currentUser={name:p.display_name,role:p.role==='super_admin'?'Admin':(p.role==='project_manager'?'Project Manager':'Full Access'),userId:p.user_id};
@@ -69566,6 +69609,8 @@ function exposeSession(session){
  signOutButton.style.display='block';
  window.almRuntime=runtime;
  window.almSession=session;
+ almApplyTenderUiAccess();
+ installAlmTenderActionGuards();
  window.dispatchEvent(new CustomEvent('alm:authenticated',{detail:{profile:p}}));
 }
 function showLogin(text){
