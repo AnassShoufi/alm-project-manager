@@ -53,7 +53,7 @@ export function localDrawingFromCloud(row, existing = {}) {
 }
 async function syncNew(project, table, row, map) {
   if (!row || row._almSupabaseSynced) return;
-  const { repo, projectId } = getCloudContext(project);
+  const { repo, projectId, storage } = getCloudContext(project);
   // IDs are text in these four tables. Reusing the local ID preserves all folder references.
   const saved = await repo.insertProject(table, projectId, map(row));
   row._almSupabaseId = saved.id;
