@@ -181,6 +181,8 @@ function install() {
   });
   hydrate().catch(notifyCloudError);
 }
-window.addEventListener('alm:authenticated', install);
-window.addEventListener('alm:projects-loaded', install);
-if (window.almSession) install();
+if (typeof window !== 'undefined') {
+  window.addEventListener('alm:authenticated', install);
+  window.addEventListener('alm:projects-loaded', install);
+  if (window.almSession) install();
+}
