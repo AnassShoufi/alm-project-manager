@@ -154,7 +154,7 @@ async function deleteReportCloud(projectId,report){
 async function deleteBoqCloud(projectId,row){
  const p=(window.projects||[]).find(x=>String(x.id)===String(projectId)),ctx=p&&ctxFor(p);if(!ctx||!row?.id)return;
  const db=(await ctx.repo.listProject('boq_files',ctx.pid)).find(r=>String(r.id)===String(row.id));if(!db)return;
- if(db.storage_path)await ctx.storage.removeProjectFile({projectId:ctx.pid,module:'boq',recordId:db.id,fileName:row.fileName});
+ if(db.storage_path)await ctx.storage.removeProjectFile({projectId:ctx.pid,module:'boq',recordId:db.id,fileName:db.file_name||row.fileName});
  await ctx.repo.deleteProject('boq_files',ctx.pid,db.id);
 }
 function wrapDelete(name,lookup,handler){
@@ -197,6 +197,7 @@ function wrapFolderDelete(name,folderKey,table,fileKey,fileTable,fileMapper){
       }
      }
      if(!row&&fileTable==='report_files')await deleteReportCloud(args[0],old);
+     else if(!row&&fileTable==='boq_files')await deleteBoqCloud(args[0],old);
     }
     const afterFolders=new Map((p[folderKey]||[]).map(x=>[String(x.id),x]));
     const remote=await ctx.repo.listProject(table,ctx.pid);
