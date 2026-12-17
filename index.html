@@ -9500,7 +9500,7 @@ function persist(){
 
 function almIsProjectManager(){
     const role = String(window.almSession?.profile?.role || "")
-        .trim().toLowerCase().replace(/[\\s-]+/g, "_");
+        .trim().toLowerCase().replace(/[\s-]+/g, "_");
     return role === "project_manager" || role === "projectmanager";
 }
 function almApplyRoleUi(){
