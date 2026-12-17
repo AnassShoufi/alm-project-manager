@@ -97,9 +97,9 @@ export function createAlmRepository({client,getProfile}={}){
  }
  async function updateSubcontractorStage(projectId,workItemId,stageId,patch){
   const pid=requireProjectId(projectId);assertAllowed(profile(),'subcontractors','edit');
+  if(!workItemId||!stageId||!patch||typeof patch!=='object'||Array.isArray(patch)||'id'in patch||'work_item_id'in patch)throw new Error('Valid stage UUID and immutable patch are required.');
   const wi=unwrap(await client.from('subcontractor_work_items').select('id,subcontractor_id').eq('id',workItemId).maybeSingle());
   if(!wi)throw new Error('Work item not found.');await verifyParent('subcontractors',wi.subcontractor_id,pid);
-  if(!stageId||!patch||typeof patch!=='object'||Array.isArray(patch)||'id'in patch||'work_item_id'in patch)throw new Error('Valid stage UUID and immutable patch are required.');
   return unwrap(await client.from('subcontractor_progress_stages').update(patch).eq('id',stageId).eq('work_item_id',workItemId).select('*').single());
  }
  async function deleteSubcontractorStage(projectId,workItemId,stageId){
