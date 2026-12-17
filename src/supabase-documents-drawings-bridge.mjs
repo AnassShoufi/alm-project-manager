@@ -1,7 +1,7 @@
-// Narrow cloud bridge for newly created/edited Documents and Drawings metadata.
-// Existing browser records and IndexedDB attachments are deliberately left untouched.
+// Supabase bridge for project Documents and Drawings.
+// Keep local IDs stable across the UI and cloud metadata: these tables use text IDs,
+// so folder_id / parent_id remain valid foreign keys on every device.
 const wrapped = new WeakSet();
-
 function getProject(projectId) {
   return (window.projects || []).find(p => String(p.id) === String(projectId));
 }
@@ -9,39 +9,75 @@ function getCloudContext(project) {
   const runtime = window.almRuntime;
   if (!runtime || !window.almSession) throw new Error('Sign in to ALM ERP before saving to Supabase.');
   if (!project?._supabaseId) throw new Error('This project has no confirmed Supabase project ID. Cloud save was not attempted.');
-  return { repo: runtime.getRepository(), projectId: project._supabaseId };
+  return { repo: runtime.getRepository(), projectId: project._supabaseId, storage: runtime.getStorage() };
 }
 function notifyCloudError(error) {
   console.error('[ALM Supabase Documents/Drawings]', error);
-  alert('The change was saved in this browser, but could not be synchronized to Supabase. Keep this browser data safe and contact the administrator.\n\n' + (error?.message || error));
+  window.dispatchEvent(new CustomEvent('alm:sync-error', {
+    detail: { message: 'Documents/Drawings cloud synchronization failed: ' + (error?.message || error) }
+  }));
+}
+export function cloudFolderPayload(row) {
+  return { id: String(row.id), name: row.name, parent_id: row.parentId == null || String(row.parentId) === 'root' ? null : String(row.parentId) };
+}
+export function cloudDocumentPayload(row) {
+  return {
+    id: String(row.id), legacy_file_id: row.fileId == null ? String(row.id) : String(row.fileId),
+    folder_id: row.folderId == null || String(row.folderId) === 'root' ? null : String(row.folderId),
+    title: row.title || row.fileName || 'Untitled', file_name: row.fileName || null,
+    file_type: row.fileType || null, uploaded_by: row.uploadedBy || null, document_date: row.date || null
+  };
+}
+export function cloudDrawingPayload(row) {
+  return {
+    id: String(row.id), legacy_file_id: row.fileId == null ? String(row.id) : String(row.fileId),
+    folder_id: row.folderId == null || String(row.folderId) === 'root' ? null : String(row.folderId),
+    drawing_no: row.drawingNo || '', title: row.title || 'Untitled', discipline: row.discipline || '',
+    revision: row.revision || null, drawing_date: row.date || null, notes: row.notes || null,
+    file_name: row.fileName || null, file_type: row.fileType || null
+  };
+}
+export function localDocumentFromCloud(row, existing = {}) {
+  return { ...existing, id: String(row.id), folderId: row.folder_id ?? null, title: row.title,
+    fileName: row.file_name || existing.fileName || '', fileType: row.file_type || existing.fileType || '',
+    uploadedBy: row.uploaded_by || existing.uploadedBy || '', date: row.document_date || existing.date || '',
+    fileId: row.legacy_file_id || existing.fileId || String(row.id), _almSupabaseId: row.id,
+    _almSupabaseSynced: true, _almSupabaseStoragePath: row.storage_path || null };
+}
+export function localDrawingFromCloud(row, existing = {}) {
+  return { ...existing, id: String(row.id), folderId: row.folder_id ?? null, drawingNo: row.drawing_no,
+    title: row.title, discipline: row.discipline, revision: row.revision || '', date: row.drawing_date || '',
+    notes: row.notes || '', fileName: row.file_name || existing.fileName || '',
+    fileType: row.file_type || existing.fileType || '', fileId: row.legacy_file_id || existing.fileId || String(row.id),
+    _almSupabaseId: row.id, _almSupabaseSynced: true, _almSupabaseStoragePath: row.storage_path || null };
 }
 async function syncNew(project, table, row, map) {
   if (!row || row._almSupabaseSynced) return;
-  const {repo, projectId} = getCloudContext(project);
-  const payload = map(row);
-  // Local UI IDs may be numeric or arbitrary strings; let Postgres generate its UUID.
-  const saved = await repo.insertProject(table, projectId, payload);
+  const { repo, projectId } = getCloudContext(project);
+  // IDs are text in these four tables. Reusing the local ID preserves all folder references.
+  const saved = await repo.insertProject(table, projectId, map(row));
   row._almSupabaseId = saved.id;
   row._almSupabaseSynced = true;
-  if (typeof window.persist === 'function') window.persist();
+  window.persist?.();
 }
 async function syncFile(project, table, row, file) {
   if (!file) return;
-  const {repo, projectId} = getCloudContext(project);
-  const storage = window.almRuntime.getStorage();
+  const { repo, projectId, storage } = getCloudContext(project);
   const module = table === 'documents' ? 'documents' : 'drawings';
-  const uploaded = await storage.uploadProjectFile({projectId,module,recordId:String(row.id),attachmentId:row.fileId||null,file});
-  if (!row._almSupabaseId) throw new Error('The cloud record UUID is missing; refusing to update by local ID.');
+  const uploaded = await storage.uploadProjectFile({
+    projectId, module, recordId: String(row.id), attachmentId: row.fileId || null, file, upsert: true
+  });
+  if (!row._almSupabaseId) throw new Error('The cloud record ID is missing; refusing to update by local ID.');
   await repo.updateProject(table, projectId, row._almSupabaseId, {
     storage_path: uploaded.path, file_name: file.name, file_type: file.type || 'application/octet-stream'
   });
   row._almSupabaseStoragePath = uploaded.path;
-  if (typeof window.persist === 'function') window.persist();
+  window.persist?.();
 }
 async function syncEdit(project, table, row, map) {
   if (!row || !row._almSupabaseSynced) return;
-  const {repo, projectId} = getCloudContext(project);
-  if (!row._almSupabaseId) throw new Error('The cloud record UUID is missing; refusing to update by local ID.');
+  const { repo, projectId } = getCloudContext(project);
+  if (!row._almSupabaseId) throw new Error('The cloud record ID is missing; refusing to update by local ID.');
   await repo.updateProject(table, projectId, row._almSupabaseId, map(row));
 }
 function wrap(name, handler) {
@@ -51,105 +87,100 @@ function wrap(name, handler) {
   wrapped.add(original);
   window[name] = replacement;
 }
-function snapshot(list) { return new Map((Array.isArray(list) ? list : []).map(x => [String(x.id), JSON.stringify(x)])); }
+function snapshot(list) {
+  return new Map((Array.isArray(list) ? list : []).map(x => [String(x.id), JSON.stringify(x)]));
+}
 function changedRows(before, after) {
   return (Array.isArray(after) ? after : []).filter(x => !before.has(String(x.id)) || before.get(String(x.id)) !== JSON.stringify(x));
 }
 function projectArg(args) { return getProject(args[0]); }
-
+async function hydrate() {
+  for (const project of window.projects || []) {
+    if (!project?._supabaseId) continue;
+    const { repo, projectId } = getCloudContext(project);
+    for (const [table, key, mapper] of [
+      ['document_folders', 'documentsFolders', (r, old) => ({ ...old, id: String(r.id), name: r.name, parentId: r.parent_id ?? null, _almSupabaseId: r.id, _almSupabaseSynced: true })],
+      ['drawing_folders', 'drawingsFolders', (r, old) => ({ ...old, id: String(r.id), name: r.name, parentId: r.parent_id ?? null, _almSupabaseId: r.id, _almSupabaseSynced: true })],
+      ['documents', 'documents', localDocumentFromCloud],
+      ['drawings', 'drawings', localDrawingFromCloud]
+    ]) {
+      const rows = await repo.listProject(table, projectId);
+      const current = Array.isArray(project[key]) ? project[key] : [];
+      const local = new Map(current.map(r => [String(r.id), r]));
+      const cloud = rows.map(r => mapper(r, local.get(String(r.id)) || {}));
+      const seen = new Set(cloud.map(r => String(r.id)));
+      for (const row of current) if (!seen.has(String(row.id))) cloud.push(row);
+      project[key] = cloud;
+    }
+  }
+  window.persist?.();
+}
 function install() {
-  // Folder create / rename.
+  if (!window.almSession || !window.almRuntime) return;
   for (const [name, key, table] of [
-    ['createDocumentsFolder','documentsFolders','document_folders'],
-    ['createDrawingsFolder','drawingsFolders','drawing_folders']
-  ]) wrap(name, async (original,args) => {
-    const p=projectArg(args); if(!p) return original.apply(window,args);
-    const before=snapshot(p[key]); const result=original.apply(window,args);
-    const added=(p[key]||[]).filter(x=>!before.has(String(x.id)) && String(x.id)!=='root');
-    for(const row of added) try { await syncNew(p,table,row,x=>({name:x.name,parent_id:x.parentId??null})); } catch(e){notifyCloudError(e);}
-    return result;
-  });
-
-  for (const [name,key,table] of [
-    ['renameDocumentsFolder','documentsFolders','document_folders'],
-    ['renameDrawingsFolder','drawingsFolders','drawing_folders']
-  ]) wrap(name, async (original,args) => {
-    const p=projectArg(args); if(!p) return original.apply(window,args);
-    const before=snapshot(p[key]); const result=original.apply(window,args);
-    const row=(p[key]||[]).find(x=>String(x.id)===String(args[1]));
-    if(row && before.get(String(row.id))!==JSON.stringify(row)){
-      try { await syncEdit(p,table,row,x=>({name:x.name,parent_id:x.parentId??null})); } catch(e){notifyCloudError(e);}
+    ['createDocumentsFolder', 'documentsFolders', 'document_folders'],
+    ['createDrawingsFolder', 'drawingsFolders', 'drawing_folders']
+  ]) wrap(name, async (original, args) => {
+    const p = projectArg(args); if (!p) return original.apply(window, args);
+    const before = snapshot(p[key]); const result = original.apply(window, args);
+    for (const row of (p[key] || []).filter(x => !before.has(String(x.id)) && String(x.id) !== 'root')) {
+      try { await syncNew(p, table, row, cloudFolderPayload); } catch (e) { notifyCloudError(e); }
     }
     return result;
   });
-
-  // New document/drawing metadata.
-  wrap('processDocumentUpload', async (original,args) => {
-    const p=projectArg(args); if(!p) return original.apply(window,args);
-    const before=snapshot(p.documents); const result=await original.apply(window,args);
-    for(const row of changedRows(before,p.documents).filter(x=>!before.has(String(x.id)))){
-      try { await syncNew(p,'documents',row,x=>({
-        folder_id:x.folderId??null,title:x.title||x.fileName||'Untitled',
-        file_name:x.fileName||null,file_type:x.fileType||null,
-        uploaded_by:x.uploadedBy||null,document_date:x.date||null
-      })); await syncFile(p,'documents',row,args[2]); } catch(e){notifyCloudError(e);}
+  for (const [name, key, table] of [
+    ['renameDocumentsFolder', 'documentsFolders', 'document_folders'],
+    ['renameDrawingsFolder', 'drawingsFolders', 'drawing_folders']
+  ]) wrap(name, async (original, args) => {
+    const p = projectArg(args); if (!p) return original.apply(window, args);
+    const result = original.apply(window, args);
+    const row = (p[key] || []).find(x => String(x.id) === String(args[1]));
+    if (row) try { await syncEdit(p, table, row, cloudFolderPayload); } catch (e) { notifyCloudError(e); }
+    return result;
+  });
+  wrap('processDocumentUpload', async (original, args) => {
+    const p = projectArg(args); if (!p) return original.apply(window, args);
+    const before = snapshot(p.documents); const result = await original.apply(window, args);
+    for (const row of changedRows(before, p.documents).filter(x => !before.has(String(x.id)))) {
+      try { await syncNew(p, 'documents', row, cloudDocumentPayload); await syncFile(p, 'documents', row, args[2]); }
+      catch (e) { notifyCloudError(e); }
     }
     return result;
   });
-
-  wrap('addDrawing', async (original,args) => {
-    const p=projectArg(args); if(!p) return original.apply(window,args);
-    const before=snapshot(p.drawings); const result=await original.apply(window,args);
-    for(const row of changedRows(before,p.drawings).filter(x=>!before.has(String(x.id)))){
-      try { await syncNew(p,'drawings',row,x=>({
-        folder_id:x.folderId??null,drawing_no:x.drawingNo,title:x.title,
-        discipline:x.discipline,revision:x.revision||null,
-        drawing_date:x.date||null,notes:x.notes||null,
-        file_name:x.fileName||null,file_type:x.fileType||null,
-        legacy_file_id:x.fileId||null
-      })); } catch(e){notifyCloudError(e);}
+  wrap('addDrawing', async (original, args) => {
+    const p = projectArg(args); if (!p) return original.apply(window, args);
+    const before = snapshot(p.drawings); const result = await original.apply(window, args);
+    for (const row of changedRows(before, p.drawings).filter(x => !before.has(String(x.id)))) {
+      try { await syncNew(p, 'drawings', row, cloudDrawingPayload); } catch (e) { notifyCloudError(e); }
     }
     return result;
   });
-
-  wrap('uploadDrawingFile', async (original,args) => {
-    const p=projectArg(args); if(!p) return original.apply(window,args);
-    const result=await original.apply(window,args);
-    const row=(p.drawings||[]).find(x=>String(x.id)===String(args[1]));
-    if(row && args[2]) try {
-      if(!row._almSupabaseSynced) await syncNew(p,'drawings',row,x=>({
-        folder_id:x.folderId??null,drawing_no:x.drawingNo,title:x.title,
-        discipline:x.discipline,revision:x.revision||null,drawing_date:x.date||null,
-        notes:x.notes||null,file_name:x.fileName||null,file_type:x.fileType||null
-      }));
-      await syncFile(p,'drawings',row,args[2]);
-    } catch(e){notifyCloudError(e);}
+  wrap('uploadDrawingFile', async (original, args) => {
+    const p = projectArg(args); if (!p) return original.apply(window, args);
+    const result = await original.apply(window, args);
+    const row = (p.drawings || []).find(x => String(x.id) === String(args[1]));
+    if (row && args[2]) try {
+      if (!row._almSupabaseSynced) await syncNew(p, 'drawings', row, cloudDrawingPayload);
+      await syncFile(p, 'drawings', row, args[2]);
+    } catch (e) { notifyCloudError(e); }
     return result;
   });
-
-  wrap('editDocument', async (original,args) => {
-    const p=projectArg(args); if(!p) return original.apply(window,args);
-    const result=original.apply(window,args);
-    const row=(p.documents||[]).find(x=>String(x.id)===String(args[1]));
-    if(row) try { await syncEdit(p,'documents',row,x=>({
-      folder_id:x.folderId??null,title:x.title||x.fileName||'Untitled',
-      file_name:x.fileName||null,file_type:x.fileType||null,
-      uploaded_by:x.uploadedBy||null,document_date:x.date||null
-    })); } catch(e){notifyCloudError(e);}
+  wrap('editDocument', async (original, args) => {
+    const p = projectArg(args); if (!p) return original.apply(window, args);
+    const result = original.apply(window, args);
+    const row = (p.documents || []).find(x => String(x.id) === String(args[1]));
+    if (row) try { await syncEdit(p, 'documents', row, cloudDocumentPayload); } catch (e) { notifyCloudError(e); }
     return result;
   });
-
-  wrap('editDrawing', async (original,args) => {
-    const p=projectArg(args); if(!p) return original.apply(window,args);
-    const result=original.apply(window,args);
-    const row=(p.drawings||[]).find(x=>String(x.id)===String(args[1]));
-    if(row) try { await syncEdit(p,'drawings',row,x=>({
-      folder_id:x.folderId??null,drawing_no:x.drawingNo,title:x.title,
-      discipline:x.discipline,revision:x.revision||null,
-      drawing_date:x.date||null,notes:x.notes||null
-    })); } catch(e){notifyCloudError(e);}
+  wrap('editDrawing', async (original, args) => {
+    const p = projectArg(args); if (!p) return original.apply(window, args);
+    const result = original.apply(window, args);
+    const row = (p.drawings || []).find(x => String(x.id) === String(args[1]));
+    if (row) try { await syncEdit(p, 'drawings', row, cloudDrawingPayload); } catch (e) { notifyCloudError(e); }
     return result;
   });
+  hydrate().catch(notifyCloudError);
 }
 window.addEventListener('alm:authenticated', install);
+window.addEventListener('alm:projects-loaded', install);
 if (window.almSession) install();
