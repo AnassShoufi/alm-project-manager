@@ -170,6 +170,67 @@ function wrapDelete(name,lookup,handler){
  };
  wrapped.__almBoqReportWrapped=true;window[name]=wrapped;
 }
+
+function wrapFolderDelete(name,folderKey,table,fileKey,fileTable,fileMapper){
+ const original=window[name];if(typeof original!=='function'||original.__almBoqFolderWrapped)return;
+ const wrapped=function(...args){
+  const p=(window.projects||[]).find(x=>String(x.id)===String(args[0]));
+  const beforeFolders=JSON.parse(JSON.stringify(p?.[folderKey]||[]));
+  const beforeFiles=JSON.parse(JSON.stringify(p?.[fileKey]||[]));
+  const result=original.apply(this,args);
+  const finish=async value=>{
+   if(!p)return value;
+   const afterFiles=new Map((p[fileKey]||[]).map(x=>[String(x.id),x]));
+   const ctx=ctxFor(p);
+   if(ctx){
+    for(const old of beforeFiles){
+     const row=afterFiles.get(String(old.id));
+     if(row&&String(row.folderId??'root')!==String(old.folderId??'root')){
+      if(fileTable==='boq_files'){
+       const db=(await ctx.repo.listProject(fileTable,ctx.pid)).find(x=>String(x.id)===String(row.id));
+       if(db)await ctx.repo.updateProject(fileTable,ctx.pid,db.id,{folder_id:row.folderId==null||String(row.folderId)==='root'?null:String(row.folderId)});
+      }else{
+       const db=(await ctx.repo.listProject(fileTable,ctx.pid)).find(x=>String(x.legacy_id)===String(row.id));
+       if(db)await ctx.repo.updateProject(fileTable,ctx.pid,db.id,{folder_id:row.folderId==null||String(row.folderId)==='root'?null:String(row.folderId)});
+      }
+     }
+     if(!row&&fileTable==='report_files')await deleteReportCloud(args[0],old);
+    }
+    const afterFolders=new Map((p[folderKey]||[]).map(x=>[String(x.id),x]));
+    const remote=await ctx.repo.listProject(table,ctx.pid);
+    const removed=beforeFolders.filter(x=>String(x.id)!=='root'&&!afterFolders.has(String(x.id)));
+    const depth=row=>{let d=0,parent=row.parentId,seen=new Set();while(parent!=null&&!seen.has(String(parent))){seen.add(String(parent));d++;parent=beforeFolders.find(x=>String(x.id)===String(parent))?.parentId??null;}return d;};
+    removed.sort((a,b)=>depth(b)-depth(a));
+    for(const row of removed){const db=remote.find(x=>String(x.id)===String(row.id));if(db)await ctx.repo.deleteProject(table,ctx.pid,db.id);}
+   }
+   queue();return value;
+  };
+  if(result&&typeof result.then==='function')return result.then(finish);
+  Promise.resolve().then(()=>finish(result)).catch(emitError);return result;
+ };
+ wrapped.__almBoqFolderWrapped=true;window[name]=wrapped;
+}
+function wrapViewBOQ(){
+ const original=window.viewBOQ;if(typeof original!=='function'||original.__almBoqViewWrapped)return;
+ const wrapped=async function(projectId,index){
+  const p=(window.projects||[]).find(x=>String(x.id)===String(projectId)),row=p?.boqs?.[index];
+  if(row&&!row.fileData){
+   const ctx=ctxFor(p);
+   if(ctx){
+    const db=(await ctx.repo.listProject('boq_files',ctx.pid)).find(x=>String(x.id)===String(row.id));
+    if(db?.storage_path){
+     const dl=await ctx.storage.downloadProjectFile({projectId:ctx.pid,module:'boq',recordId:db.id,fileName:row.fileName});
+     const blob=dl.file;
+     row.fileData=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);reader.readAsDataURL(blob);});
+     row._almSupabaseStoragePath=db.storage_path;
+    }
+   }
+  }
+  return original.apply(this,arguments);
+ };
+ wrapped.__almBoqViewWrapped=true;window.viewBOQ=wrapped;
+}
+
 function install(){
  if(!window.almSession||!window.almRuntime||installed.has(window))return;
  installed.add(window);
@@ -185,6 +246,9 @@ function install(){
  }
  wrapDelete('deleteReport',args=>(window.projects||[]).find(x=>String(x.id)===String(args[0]))?.reports?.[args[1]],deleteReportCloud);
  wrapDelete('deleteBOQ',args=>(window.projects||[]).find(x=>String(x.id)===String(args[0]))?.boqs?.[args[1]],deleteBoqCloud);
+ wrapFolderDelete('deleteBOQFolder','boqFolders','boq_folders','boqs','boq_files');
+ wrapFolderDelete('deleteReportsFolder','reportsFolders','report_folders','reports','report_files');
+ wrapViewBOQ();
  window.addEventListener('alm:authenticated',hydrate);
  window.addEventListener('alm:projects-loaded',hydrate);
  if(window.almSession)hydrate();
