@@ -22,6 +22,7 @@ test('login gate uses Supabase runtime and no privileged service key',()=>{
  assert.doesNotMatch(html,/service_role|SUPABASE_SERVICE_ROLE/i);
 });
 
-test('Full Access receives the approved UI delete control',()=>{
- assert.ok(html.includes('currentUser.role === "Admin" || currentUser.role === "Full Access"'));
+test('Only an active Super Admin can manage the shared flagship image',()=>{
+ assert.ok(html.includes('profile.role === "super_admin"'));
+ assert.ok(html.includes('almCanManageFlagshipImage()'));
 });
