@@ -66,8 +66,9 @@ async function getReportBlob(row){
 async function syncReports(ctx){
  const rows=Array.isArray(ctx.p.reports)?ctx.p.reports:[],remote=await ctx.repo.listProject('report_files',ctx.pid);
  const byLegacy=new Map(remote.filter(r=>r.legacy_id!=null).map(r=>[String(r.legacy_id),r]));
+ const byId=new Map(remote.map(r=>[String(r.id),r]));
  for(const row of rows){
-  const payload=reportToDb(row),old=byLegacy.get(String(row.id));
+  const payload=reportToDb(row),old=(row._almSupabaseId&&byId.get(String(row._almSupabaseId)))||byLegacy.get(String(row.id));
   let saved;
   if(old){const patch={};for(const [k,v] of Object.entries(payload))if(!same(v,old[k]))patch[k]=v;
    if(Object.keys(patch).length)await ctx.repo.updateProject('report_files',ctx.pid,old.id,patch);saved=old;
@@ -123,7 +124,7 @@ async function hydrate(){
    const localById=new Map();for(const row of reportLocal){localById.set(String(row.id),row);if(row.fileId)localById.set(String(row.fileId),row);}
    const mergedReports=[];
    for(const r of reportRemote){
-    const old=localById.get(String(r.legacy_id))||localById.get(String(r.legacy_file_id||''))||{};
+    const old=localById.get(String(r.legacy_id))||localById.get(String(r.legacy_file_id||''))||localById.get(String(r.id))||{};
     const row={...old,id:String(r.legacy_id||r.id),folderId:r.folder_id??null,title:r.title,
      fileName:r.file_name||old.fileName||'',fileType:r.file_type||old.fileType||'',uploadedBy:r.uploaded_by||old.uploadedBy||'',
      date:r.uploaded_date||old.date||'',fileId:r.legacy_file_id||old.fileId||null,
