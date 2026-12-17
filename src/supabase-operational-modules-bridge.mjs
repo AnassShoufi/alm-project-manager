@@ -137,6 +137,7 @@ function queueSync(projectId){
    if(table==="variations") for(const variation of rows) await syncStages(ctx,variation);
   }
   try{window.persist?.();}catch(e){console.warn("Local backup after cloud sync failed",e);}
+  window.dispatchEvent(new CustomEvent("alm:sync-success",{detail:{projectId:String(projectId),source:"operational-modules"}}));
  }).catch(error=>{
   console.error("ALM operational cloud sync failed:",error);
   window.dispatchEvent(new CustomEvent("alm:sync-error",{detail:{message:error?.message||String(error)}}));
@@ -263,7 +264,10 @@ function install(){
   ].forEach(([name,index])=>wrap(name,index));
  }
  hydrate().then(()=>{ for(const p of window.projects||[]) if(p._supabaseId) queueSync(p.id); })
-  .catch(error=>console.error("ALM operational module hydration failed:",error))
+  .catch(error=>{
+   console.error("ALM operational module hydration failed:",error);
+   window.dispatchEvent(new CustomEvent("alm:sync-error",{detail:{message:"Could not load project data from Supabase: "+(error?.message||String(error))}}));
+  })
   .finally(()=>{installing=false;});
 }
 window.addEventListener("alm:authenticated",install);
