@@ -203,7 +203,7 @@ async function deleteCloudStage(projectId,variationId,stageId){
 }
 function removedFromLocal(projectId,kind,id){
  const p=(window.projects||[]).find(x=>String(x.id)===String(projectId));if(!p)return false;
- const arrays={deleteWeeklyReport:p.weeklyReports,almDeleteManpower:p.manpowerRecords,deletePayment:p.payments,deleteVariation:p.variations};
+ const arrays={deleteEquipment:p.equipment,deleteWeeklyReport:p.weeklyReports,almDeleteManpower:p.manpowerRecords,deletePayment:p.payments,deleteVariation:p.variations};
  return !Array.isArray(arrays[kind])||!arrays[kind].some(r=>String(r.id)===String(id));
 }
 function stageRemovedFromLocal(projectId,variationId,stageId){
@@ -218,6 +218,7 @@ function wrap(name,projectArg=0){
   const project=(window.projects||[]).find(p=>String(p.id)===String(pid));
   let deleted=null;
   if(project){
+   if(name==="deleteEquipment") deleted=project.equipment?.[args[1]];
    if(name==="deleteWeeklyReport") deleted=project.weeklyReports?.[args[1]];
    if(name==="almDeleteManpower") deleted=project.manpowerRecords?.[args[1]];
    if(name==="deletePayment") deleted=project.payments?.[args[1]];
@@ -233,7 +234,7 @@ function wrap(name,projectArg=0){
      await deleteCloudStage(pid,deleted.variationId,deleted.stageId);
     else if(deleted&&removedFromLocal(pid,name,deleted.id)){
      if(name==="deleteVariation") await deleteCloudVariation(pid,deleted);
-     else await deleteCloudRow(pid,name==="deleteWeeklyReport"?"weekly_reports":name==="deletePayment"?"payments":"manpower_records",deleted.id);
+     else await deleteCloudRow(pid,name==="deleteEquipment"?"equipment":name==="deleteWeeklyReport"?"weekly_reports":name==="deletePayment"?"payments":"manpower_records",deleted.id);
     }
    }catch(error){
     console.error("ALM explicit cloud delete failed:",error);
@@ -256,7 +257,7 @@ function install(){
  if(!installed.has(window)){
   installed.add(window);
   [
-   ["saveWeeklyReport",1],["deleteWeeklyReport",0],["saveEquipment",1],
+   ["saveWeeklyReport",1],["deleteWeeklyReport",0],["saveEquipment",1],["deleteEquipment",0],
    ["almAddManpowerDeployment",0],["almUpdateManpowerField",0],["almDeleteManpower",0],
    ["addPaymentRow",0],["updatePaymentField",0],["updatePaymentAmount",0],["deletePayment",0],
    ["addVariationRow",0],["updateVariationField",0],["updateVariationAmount",0],
