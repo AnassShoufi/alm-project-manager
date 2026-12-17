@@ -9526,9 +9526,29 @@ function renderProjectManagerDashboard(){
       <td><button class="action-btn" onclick="openProject('${String(p.id).replace(/'/g,"\\'")}')">Open Project</button></td></tr>`).join("");
     page.innerHTML = `
       <div class="alm-dashboard">
-        <div class="alm-dashboard-hero"><div class="alm-dashboard-hero-content">
-          <h1>Welcome, ${escapeHTML(currentUser.name)}</h1><p>Your assigned project overview</p>
-        </div></div>
+        <div class="alm-dashboard-hero">
+          ${getFlagshipImage()
+            ? `
+              <img
+                src="${getFlagshipImage()}"
+                class="alm-welcome-building"
+                alt="ALM Flagship Building"
+              >
+            `
+            : ``
+          }
+          <div class="alm-dashboard-hero-content">
+            <h1>Good Morning, ${escapeHTML(currentUser.name)}</h1>
+            <p>
+              ALM Engineering & Contracting
+              — Executive Project Overview
+            </p>
+            <div class="alm-dashboard-hero hero-sub">
+              <span class="alm-status-dot"></span>
+              ALM Project Manager is running normally
+            </div>
+          </div>
+        </div>
         <div class="alm-kpi-grid">
           <div class="alm-kpi"><div class="alm-kpi-label">Assigned Projects</div><div class="alm-kpi-number">${assigned.length}</div></div>
           <div class="alm-kpi"><div class="alm-kpi-label">Active Projects</div><div class="alm-kpi-number">${active}</div></div>
