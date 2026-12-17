@@ -109,7 +109,7 @@ async function syncReports(ctx){
    await ctx.repo.updateProject('report_files',ctx.pid,saved.id,{storage_path:uploaded.path,file_name:file.name,
     file_type:file.type||'application/octet-stream'});
    row._almSupabaseStoragePath=uploaded.path;row._almSupabaseFileFingerprint=fingerprint;window.persist?.();pendingReportFiles.delete(String(row.fileId));
-   if(old?.storage_path&&old.legacy_file_id&&String(old.legacy_file_id)!==String(row.fileId)){
+   if(old?.storage_path&&old.storage_path!==uploaded.path){
     try{await ctx.storage.removeProjectFile({projectId:ctx.pid,module:'weekly_reports',recordId:saved.id,
       attachmentId:old.legacy_file_id,fileName:old.file_name});}catch(e){console.warn('Old report attachment cleanup failed',e);}
    }
