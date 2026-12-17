@@ -14,7 +14,7 @@ await import('./supabase-sync-notifications.mjs');
 test('cloud sync errors are surfaced as persistent user-visible alerts',()=>{
  listeners['alm:sync-error']({detail:{message:'network timeout'}});
  assert.equal(children.length,1);
- assert.equal(children[0].getAttribute?.('role'),undefined);
- assert.match(children[0].textContent,/CLOUD SAVE FAILED/);
- assert.match(children[0].textContent,/network timeout/);
+ assert.equal(children[0].children.length,1);
+ assert.match(children[0].children[0].textContent,/CLOUD SAVE FAILED/);
+ assert.match(children[0].children[0].textContent,/network timeout/);
 });
