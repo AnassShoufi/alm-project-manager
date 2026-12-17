@@ -35,7 +35,7 @@ function wrap(name, remove) {
     if (!project) return result;
     try {
       const { repo, projectId: cloudId } = context(project);
-      await syncProgressPicturesLink(repo, cloudId, remove ? '' : String(project.progressPicturesDriveUrl || '').trim());
+      await syncProgressPicturesLink(repo, cloudId, String(project.progressPicturesDriveUrl || '').trim());
       window.dispatchEvent(new CustomEvent('alm:sync-success', { detail: { projectId: String(projectId), source: 'progress-pictures' } }));
     } catch (error) { notify(error); }
     return result;
