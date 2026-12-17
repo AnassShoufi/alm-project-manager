@@ -53,7 +53,7 @@ export function localDrawingFromCloud(row, existing = {}) {
 }
 async function syncNew(project, table, row, map) {
   if (!row || row._almSupabaseSynced) return;
-  const { repo, projectId, storage } = getCloudContext(project);
+  const { repo, projectId } = getCloudContext(project);
   // IDs are text in these four tables. Reusing the local ID preserves all folder references.
   const saved = await repo.insertProject(table, projectId, map(row));
   row._almSupabaseId = saved.id;
@@ -97,7 +97,7 @@ function projectArg(args) { return getProject(args[0]); }
 async function hydrate() {
   for (const project of window.projects || []) {
     if (!project?._supabaseId) continue;
-    const { repo, projectId } = getCloudContext(project);
+    const { repo, projectId, storage } = getCloudContext(project);
     for (const [table, key, mapper] of [
       ['document_folders', 'documentsFolders', (r, old) => ({ ...old, id: String(r.id), name: r.name, parentId: r.parent_id ?? null, _almSupabaseId: r.id, _almSupabaseSynced: true })],
       ['drawing_folders', 'drawingsFolders', (r, old) => ({ ...old, id: String(r.id), name: r.name, parentId: r.parent_id ?? null, _almSupabaseId: r.id, _almSupabaseSynced: true })],
