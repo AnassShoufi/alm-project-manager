@@ -9003,6 +9003,23 @@ html.alm-auth-pending body>*:not(#almAuthGate):not(#almAuthSignOut){visibility:h
 
 </style>
 
+<style id="alm-classic-polish">
+.alm-dashboard-hero{padding:22px 26px;min-height:132px}
+.alm-dashboard .alm-kpi{padding:16px 18px;min-height:0;border-top:3px solid var(--kpi-color,#2b65b3)}
+.alm-kpi:nth-child(2){--kpi-color:#078775}
+.alm-kpi:nth-child(3){--kpi-color:#bf5d21}
+.alm-kpi:nth-child(4){--kpi-color:#6452ae}
+.alm-project-row[role=link]{cursor:pointer}
+.alm-project-row[role=link]:hover,.alm-project-table tbody tr:hover,.alm-projects-table tbody tr:hover{background:#f0f6ff}
+.alm-dashboard .alm-project-progress span,.project-hero-progress-fill{background:linear-gradient(90deg,#3979c8,#0e9485)}
+.alm-dash-panel-header,.panel-header{border-bottom:1px solid #e0e9f2;background:#f8fafd}
+.alm-dashboard-grid .alm-project-performance{display:grid;align-content:space-evenly;gap:8px}
+.alm-project-table .action-btn{background:#1855a2;color:white}
+#pageContent .btn-secondary.active{background:#154783;color:white}
+#pageContent button:disabled{opacity:.58;cursor:not-allowed}
+#globalSearch[hidden]{display:none!important}
+@media(max-width:700px){.alm-dashboard-hero{padding:16px}.alm-dashboard .alm-kpi{padding:12px}.alm-dashboard-hero-content{width:100%}}
+</style>
 </head>
 
 <body>
@@ -9055,7 +9072,7 @@ html.alm-auth-pending body>*:not(#almAuthGate):not(#almAuthSignOut){visibility:h
                 id="globalSearch"
                 class="search"
                 type="text"
-                placeholder="Search projects, tasks, documents..." id="globalSearchInput"
+                placeholder="Search projects, clients or managers..."
                 oninput="searchProjects()"
             >
         </header>
@@ -9406,59 +9423,7 @@ html.alm-auth-pending body>*:not(#almAuthGate):not(#almAuthSignOut){visibility:h
    PROJECT DATA
 ========================= */
 
-const defaultProjects = [
-    {
-        id: 1,
-        name: "Manhattan",
-        code: "MAN-001",
-        client: "Client A",
-        manager: "Project Manager",
-        location: "",
-        contractValue: "",
-        startDate: "",
-        completionDate: "",
-        status: "Active",
-        progress: 65,
-        description: ""
-    },
-    {
-        id: 2,
-        name: "Beverly",
-        code: "BEV-001",
-        client: "Client B",
-        manager: "Project Manager",
-        location: "",
-        contractValue: "",
-        startDate: "",
-        completionDate: "",
-        status: "Delayed",
-        progress: 42,
-        description: ""
-    },
-    {
-        id: 3,
-        name: "Zilco Project",
-        code: "ZIL-001",
-        client: "Client C",
-        manager: "Project Manager",
-        location: "",
-        contractValue: "",
-        startDate: "",
-        completionDate: "",
-        status: "Active",
-        progress: 78,
-        description: ""
-    }
-];
-
-let projects = JSON.parse(localStorage.getItem("alm_projects"));
-
-if (!projects) {
-    projects = defaultProjects;
-    localStorage.setItem("alm_projects", JSON.stringify(projects));
-}
-    window.projects = projects;
-
+let projects = window.projects = [];
 let editingId = null;
 
 
@@ -9486,7 +9451,9 @@ function almSafeStorageSet(key, serializedValue){
 
 function persist(){
     try{
-        return almSafeStorageSet("alm_projects", JSON.stringify(projects));
+        const uid=window.almSession?.profile?.user_id;
+        if(!uid || almSupabaseProjectsLoadState!=='supabase-connected') return false;
+        return almSafeStorageSet('alm_projects:'+uid, JSON.stringify(projects));
     }catch(error){
         almReportStorageFailure("alm_projects (serialization)", error);
         return false;
@@ -9505,15 +9472,24 @@ function almIsProjectManager(){
 }
 function almApplyRoleUi(){
     const isPM = almIsProjectManager();
+    const backup=document.getElementById('almDataSafetyPanel');
+    if(backup) backup.hidden=isPM;
     const tasks = document.getElementById("tasksNavButton");
     const settings = document.getElementById("settingsNavButton");
     const tenders = document.getElementById("tendersNavButton");
-    const search = document.getElementById("globalSearchInput");
+    const search = document.getElementById("globalSearch");
     if(tasks) tasks.style.setProperty("display", isPM ? "none" : "", "important");
     if(settings) settings.style.setProperty("display", isPM ? "none" : "", "important");
     if(tenders) tenders.style.setProperty("display", almCanAccessTenders() ? "" : "none", "important");
-    if(search) search.placeholder = isPM ? "Search assigned projects and project records..." : "Search projects, tasks, documents...";
+    if(search) search.hidden = isPM;
+    if(search) search.placeholder = isPM ? "Search assigned projects..." : "Search projects, clients or managers...";
 }
+  function assignedProjects(list, grants, userId, now=Date.now()) {
+    if(!userId || !Array.isArray(grants)) return [];
+    const allowed=new Set(grants.filter(g=>g.user_id===userId && g.is_active===true &&
+      g.project_id && (g.expires_at===null || Date.parse(g.expires_at)>now)).map(g=>g.project_id));
+    return list.filter(p=>allowed.has(p._supabaseId));
+  }
 function renderProjectManagerDashboard(){
     const page = document.getElementById("pageContent");
     if(!page) return;
@@ -9533,30 +9509,30 @@ function renderProjectManagerDashboard(){
             ? `
               <img
                 src="${getFlagshipImage()}"
-                class="alm-welcome-building"
+                class="alm-welcome-building" onerror="this.remove()"
                 alt="ALM Flagship Building"
               >
             `
             : ``
           }
           <div class="alm-dashboard-hero-content">
-            <h1>Good Morning, ${escapeHTML(currentUser.name)}</h1>
+            <h1>${new Date().getHours()<12?'Good Morning':new Date().getHours()<18?'Good Afternoon':'Good Evening'}, ${escapeHTML(currentUser.name)}</h1>
             <p>
               ALM Engineering & Contracting
-              — Executive Project Overview
+              — My Project Overview
             </p>
             
           </div>
         </div>
         <div class="alm-kpi-grid">
-          <div class="alm-kpi"><div class="alm-kpi-label">Assigned Projects</div><div class="alm-kpi-number">${assigned.length}</div></div>
+          <div class="alm-kpi"><div class="alm-kpi-label">Assigned Project</div><div class="alm-kpi-number">${assigned.length}</div></div>
           <div class="alm-kpi"><div class="alm-kpi-label">Active Projects</div><div class="alm-kpi-number">${active}</div></div>
           <div class="alm-kpi"><div class="alm-kpi-label">Delayed Projects</div><div class="alm-kpi-number">${delayed}</div></div>
           <div class="alm-kpi"><div class="alm-kpi-label">Average Progress</div><div class="alm-kpi-number">${average}%</div></div>
         </div>
         <div class="alm-dash-panel"><div class="alm-dash-panel-header"><div>
-          <div class="alm-dash-panel-title">My Assigned Projects</div>
-          <div class="alm-dash-panel-subtitle">Only projects assigned to your account</div>
+          <div class="alm-dash-panel-title">My Project</div>
+          <div class="alm-dash-panel-subtitle">Assigned to your account</div>
         </div></div><div class="alm-project-table-wrap"><table class="alm-project-table">
           <thead><tr><th>Project</th><th>Client</th><th>Progress</th><th>Status</th><th>Action</th></tr></thead>
           <tbody>${rows || '<tr><td colspan="5">No projects have been assigned to your account yet.</td></tr>'}</tbody>
@@ -9749,7 +9725,7 @@ function showDashboard(){
 
             return `
 
-                <div class="alm-project-row">
+                <div class="alm-project-row" role="link" tabindex="0" onclick="openProject(${project.id})" onkeydown="if(event.key==='Enter')this.click()">
 
                     <div class="alm-project-top">
 
@@ -9800,7 +9776,7 @@ ${getFlagshipImage()
     `
     <img
         src="${getFlagshipImage()}"
-        class="alm-welcome-building"
+        class="alm-welcome-building" onerror="this.remove()"
         alt="ALM Flagship Building"
     >
     `
@@ -9810,7 +9786,7 @@ ${getFlagshipImage()
                 <div class="alm-dashboard-hero-content">
 
                     <h1>
-                       Good Morning, ${escapeHTML(currentUser.name)}
+                       ${new Date().getHours()<12?'Good Morning':new Date().getHours()<18?'Good Afternoon':'Good Evening'}, ${escapeHTML(currentUser.name)}
                     </h1>
 
                     <p>
@@ -9871,15 +9847,15 @@ ${getFlagshipImage()
                     </div>
 
                     <div class="alm-kpi-label">
-                        Open Tasks
+                        Total Projects
                     </div>
 
                     <div class="alm-kpi-number">
-                        18
+                        ${totalProjects}
                     </div>
 
                     <div class="alm-kpi-footer">
-                        Management & project tasks
+                        Across all statuses
                     </div>
 
                 </div>
@@ -9898,15 +9874,15 @@ ${getFlagshipImage()
                     </div>
 
                     <div class="alm-kpi-label">
-                        Pending Documents
+                        Average Progress
                     </div>
 
                     <div class="alm-kpi-number">
-                        7
+                        ${averageProgress}%
                     </div>
 
                     <div class="alm-kpi-footer">
-                        Require attention
+                        Across all projects
                     </div>
 
                 </div>
@@ -9925,7 +9901,7 @@ ${getFlagshipImage()
                     </div>
 
                     <div class="alm-kpi-label">
-                        Delayed Items
+                        Delayed Projects
                     </div>
 
                     <div class="alm-kpi-number">
@@ -10182,7 +10158,13 @@ ${almCanManageFlagshipImage()
 /* =========================
    PROJECTS PAGE
 ========================= */
+
 function showProjects(){
+    if(almIsProjectManager()){
+        if(projects.length===1) openProject(projects[0].id);
+        else showDashboard();
+        return;
+    }
 
     document.getElementById("pageContent").innerHTML = `
 
@@ -10195,7 +10177,7 @@ function showProjects(){
 
                 <div>
 
-                    <h1>${almIsProjectManager() ? "My Assigned Projects" : "Project Portfolio"}</h1>
+                    <h1>${almIsProjectManager() ? "My Project" : "Project Portfolio"}</h1>
 
                     <p>${almIsProjectManager() ? "View and manage projects assigned to your account" : "Manage, monitor and control all ALM projects"}</p>
 
@@ -10292,7 +10274,7 @@ function showProjects(){
                     </div>
 
                     <div class="alm-project-summary-small">
-                        Require attention
+                        Across all projects
                     </div>
 
                 </div>
@@ -10791,7 +10773,7 @@ function showProjects(){
                                             </button>
 
 
-                                            <button
+                                            ${almIsProjectManager() ? "" : `<button
                                                 class="action-btn"
                                                 onclick="
                                                     deleteProject(
@@ -10800,7 +10782,7 @@ function showProjects(){
                                                 "
                                             >
                                                 Delete
-                                            </button>
+                                            </button>`}
 
                                         </div>
 
@@ -11039,11 +11021,11 @@ function projectTable(list = projects){
                                     Edit
                                 </button>
 
-                                <button
+                                ${almIsProjectManager() ? "" : `<button
                                     class="action-btn"
                                     onclick="deleteProject(${project.id})">
                                     Delete
-                                </button>
+                                </button>`}
 
                             </div>
 
@@ -11061,186 +11043,6 @@ function projectTable(list = projects){
 
 /* =========================
    PROJECT DETAILS
-========================= */
-
-function openProject(id){
-
-    const project = projects.find(
-    p => String(p.id) === String(id)
-);
-
-    if(!project) return;
-
-    const oldModal = document.getElementById("projectDetailsModal");
-
-    if(oldModal){
-        oldModal.remove();
-    }
-
-    const modal = document.createElement("div");
-
-    modal.id = "projectDetailsModal";
-
-    modal.className = "modal-overlay";
-
-    modal.style.display = "flex";
-
-    modal.innerHTML = `
-
-        <div class="project-details-modal">
-
-            <div class="project-details-header">
-
-                <div>
-                    <h2>${escapeHTML(project.name)}</h2>
-
-                    <div class="project-details-code">
-                        ${escapeHTML(project.code || "")}
-                    </div>
-                </div>
-
-                <button
-                    class="close"
-                    onclick="closeProjectDetails()">
-                    ×
-                </button>
-
-            </div>
-
-
-            <div class="project-details-layout">
-
-
-                <!-- PROJECT MENU -->
-
-                <div class="project-details-menu">
-
-                    <button
-                        class="project-menu-btn active"
-                        onclick="showProjectSection('overview', ${project.id}, this)">
-                        📋 Overview
-                    </button>
-
-                    <button
-                        class="project-menu-btn"
-                        onclick="showProjectSection('documents', ${project.id}, this)">
-                        📄 Documents
-                    </button>
-
-                    <button
-                        class="project-menu-btn"
-                        onclick="showProjectSection('boq', ${project.id}, this)">
-                        💰 BOQ
-                    </button>
-
-                    <button
-                        class="project-menu-btn"
-                        onclick="showProjectSection('drawings', ${project.id}, this)">
-                        📐 Drawings
-                    </button>
-
-     <button
-    class="project-menu-btn"
-    onclick="showProjectSection('reports', ${project.id}, this)">
-    📝 Reports
-</button>
-
-<button
-    class="project-menu-btn"
-    onclick="showProjectSection('weeklyReports', ${project.id}, this)">
-    📅 Weekly Reports
-</button>
-
-                    <button
-                        class="project-menu-btn"
-                        onclick="showProjectSection('procurement', ${project.id}, this)">
-                        📦 Procurement
-                    </button>
-<button
-    class="project-menu-btn"
-    onclick="showProjectSection('subcontractors', ${project.id}, this)">
-    👷‍♂️ Subcontractors
-</button>
-                    <button
-                        class="project-menu-btn"
-                        onclick="showProjectSection('payments', ${project.id}, this)">
-                        💵 Payments
-                    </button>
-
-                    <button
-                        class="project-menu-btn"
-                        onclick="showProjectSection('variations', ${project.id}, this)">
-                        🔄 Variations
-                    </button>
-
-                    <button
-                        class="project-menu-btn"
-                        onclick="showProjectSection('manpower', ${project.id}, this)">
-                        👷 Manpower
-                    </button>
-
-                    <button
-                        class="project-menu-btn"
-                        onclick="showProjectSection('equipment', ${project.id}, this)">
-                        🚜 Equipment
-                    </button>
-                    <button
-    class="project-menu-btn"
-    onclick="showProjectSection('subcontractors', ${project.id}, this)">
-    👷‍♂️ Subcontractors
-</button>
-
-<button
-    class="btn btn-secondary"
-    onclick="showProjectSection('progressPictures', ${project.id}, this)">
-    📸 Progress Pictures
-</button>
-                    <button
-                        class="project-menu-btn"
-                        onclick="showProjectSection('tasks', ${project.id}, this)">
-                        ✅ Tasks
-                    </button>
-                    <button
-    class="project-menu-btn"
-    onclick="showProjectSection('todoList', ${project.id}, this)">
-    ✅ To-Do List
-</button>
-
-                </div>
-
-
-                <!-- PROJECT CONTENT -->
-
-                <div
-                    class="project-details-content"
-                    id="projectSectionContent">
-
-                    ${projectOverviewHTML(project)}
-
-                </div>
-
-            </div>
-
-        </div>
-
-    `;
-
-    document.body.appendChild(modal);
-
-
-    modal.addEventListener("click", function(e){
-
-        if(e.target === modal){
-            closeProjectDetails();
-        }
-
-    });
-
-}
-
-
-/* =========================
-   PROJECT OVERVIEW
 ========================= */
 
 function projectOverviewHTML(project){
@@ -11772,7 +11574,7 @@ window.showProjectSection = function(section, id, button){
 
 
     document
-        .querySelectorAll(".project-menu-btn")
+        .querySelectorAll(".project-menu-btn, #pageContent button[onclick*=showProjectSection]")
         .forEach(btn => btn.classList.remove("active"));
 
 
@@ -23775,12 +23577,12 @@ function getProjectOverviewData(project){
 let currentProjectId = null;
 
 function openProject(id){
-
-    const project = projects.find(p => p.id === id);
-
-    if(!project) return;
-
-    currentProjectId = id;
+    const project = projects.find(p => String(p.id) === String(id));
+    if(!project){
+        alert("This project is unavailable or no longer assigned to you.");
+        return;
+    }
+    currentProjectId = project.id;
     const overviewData =
     getProjectOverviewData(project);
 
@@ -23890,9 +23692,9 @@ function openProject(id){
 
         <button
             class="btn btn-secondary"
-            onclick="showProjects()"
+            onclick="${almIsProjectManager() ? 'showDashboard()' : 'showProjects()'}"
         >
-            ← Back to Projects
+            ← Back to ${almIsProjectManager() ? "Dashboard" : "Projects"}
         </button>
 
     </div>
@@ -25269,7 +25071,7 @@ function openProject(id){
     ✅ To-Do List
 </button>
 
-                        <button class="btn btn-secondary">
+                        <button class="btn btn-secondary" disabled title="Procurement is not yet available">
                             🛒 Procurement
                         </button>
 
@@ -25392,9 +25194,9 @@ function openProject(id){
     }
 
     /* Hide the initial Overview */
-  if(overviewPanel){
-    overviewPanel.style.display = "none";
-}
+  if(overviewPanel && modulesPanel && sectionContent){
+    showProjectSection("overview", project.id, modulesPanel.querySelector("button"));
+  }
 }
 
 /* =========================
@@ -25485,6 +25287,7 @@ async function saveProject(event){
 ========================= */
 
 async function deleteProject(id){
+    if(almIsProjectManager()) return;
 
     const project = projects.find(p => String(p.id) === String(id));
     if(!project) return;
@@ -25567,6 +25370,7 @@ async function deleteProject(id){
 ========================= */
 
 function searchProjects(){
+    if(almIsProjectManager()){showDashboard();return;}
 
     const search = document
         .getElementById("globalSearch")
@@ -25600,11 +25404,11 @@ function searchProjects(){
                 <p>${results.length} project(s) found</p>
             </div>
 
-            <button
+            ${almIsProjectManager() ? "" : `<button
                 class="btn btn-primary"
                 onclick="openNewProject()">
                 + New Project
-            </button>
+            </button>`}
 
         </div>
 
@@ -25729,7 +25533,7 @@ window.addEventListener("alm:authenticated", almApplyTenderUiAccess);
    ADMIN ONLY — ANASS SHOUFI
 ===================================================== */
 
-const FLAGSHIP_IMAGE_KEY = "alm_flagship_building_image";
+
 const FLAGSHIP_BUCKET = "alm-brand-assets";
 const FLAGSHIP_PATH = "flagship/alm-flagship-building.jpg";
 
@@ -25758,27 +25562,6 @@ async function almUploadFlagshipBlob(blob){
     if(error) throw error;
     return true;
 }
-
-/* Migrate the previous browser-local image once, so the existing
-   Super Admin browser does not lose its current flagship image. */
-async function almMigrateLegacyFlagshipImage(){
-    if(!almCanManageFlagshipImage()) return;
-    const legacy = localStorage.getItem(FLAGSHIP_IMAGE_KEY);
-    if(!legacy || legacy.startsWith("https://")) return;
-    try{
-        const response = await fetch(legacy);
-        if(!response.ok) throw new Error("Could not read the previously saved image.");
-        const blob = await response.blob();
-        await almUploadFlagshipBlob(blob);
-        localStorage.removeItem(FLAGSHIP_IMAGE_KEY);
-        if(typeof showDashboard === "function") showDashboard();
-    }catch(error){
-        console.error("Flagship image migration failed:", error);
-    }
-}
-window.addEventListener("alm:authenticated", () => {
-    almMigrateLegacyFlagshipImage();
-});
 
 window.handleFlagshipImageUpload = async function(input){
     if(!almCanManageFlagshipImage()){
@@ -26187,45 +25970,42 @@ function renderDrawingsPage(project){
 
 /* =========================
    SUPABASE PROJECT READ SYNC
-   Read-only: localStorage remains the browser backup.
+   Authorize cloud rows first, then merge account-specific local fields.
 ========================= */
-let almSupabaseProjectsLoadState = "local";
-async function loadSupabaseProjectsReadOnly(){
-    const runtime = window.almRuntime;
-    if(!runtime || typeof runtime.getProjectAdapter !== "function") return;
-    try{
-        const adapter = runtime.getProjectAdapter();
-        const cloudProjects = await adapter.list();
-        if(!Array.isArray(cloudProjects)) throw new Error("Supabase returned an invalid project list.");
-        const localById = new Map(projects.map(project => [String(project.id), project]));
-        projects = cloudProjects.map(cloudProject => {
-            const localProject = localById.get(String(cloudProject.id)) || {};
-            // Preserve local-only module data; Supabase supplies the project master fields.
-            return {...localProject, ...cloudProject};
-        });
-        window.projects = projects;
-        almSupabaseProjectsLoadState = "supabase-connected";
-        showDashboard();
-
-        window.dispatchEvent(new CustomEvent("alm:projects-loaded"));
-        console.info("ALM: loaded", cloudProjects.length, "projects from Supabase in read-only mode.");
-    }catch(error){
-        almSupabaseProjectsLoadState = "local-fallback";
-        console.error("ALM Supabase project read failed; keeping local project data:", error);
-    }
+let almSupabaseProjectsLoadState = "locked";
+let projectEpoch=0;
+function resetProjectView(){
+    ++projectEpoch;
+    projects = window.projects = [];
+    currentProjectId = editingId = null;
+    almSupabaseProjectsLoadState = "locked";
+    document.getElementById('globalSearch').value='';
+    document.getElementById('pageContent').replaceChildren();
+    document.querySelectorAll('.modal-overlay').forEach(m=>m.style.display='none');
 }
-window.addEventListener("alm:authenticated", () => {
-    loadSupabaseProjectsReadOnly();
-});
-window.addEventListener("alm:signed-out", () => {
-    almSupabaseProjectsLoadState = "local";
-});
+async function loadSupabaseProjectsReadOnly(runtime, session){
+    const {profile,user}=session;
+    if(!profile.is_active || !user?.id || user.id!==profile.user_id) throw Error('Invalid project session.');
+    const adapter=runtime.getProjectAdapter();
+    let rows=await adapter.list();
+    if(!Array.isArray(rows)) throw Error('Invalid project list.');
+    if(profile.role==='project_manager'){
+        const {data,error}=await runtime.auth.client.from('user_project_access')
+          .select('user_id,project_id,is_active,expires_at').eq('user_id',user.id).eq('is_active',true);
+        if(error || !Array.isArray(data)) throw Error('Unable to verify project assignment. Please sign in again.');
+        rows=assignedProjects(rows,data,user.id);
+        if(rows.length>1) throw Error('Multiple project assignments. Ask your administrator to confirm one project.');
+    }else if(!['super_admin','full_access'].includes(profile.role)){
+        throw Error('Unknown project role.');
+    }
+    let cached=[];
+    try{
+        const saved=JSON.parse(localStorage.getItem('alm_projects:'+user.id)||'[]');
+        if(Array.isArray(saved)) cached=saved;
+    }catch{ /* Never substitute cached projects for the verified list. */ }
+    return rows.map(row=>({...cached.find(c=>c?._supabaseId===row._supabaseId),...row}));
+}
 
-/* =========================
-   INITIAL LOAD
-========================= */
-
-showDashboard();
     /* =====================================================
    DOCUMENTS MODULE - NEW
    FOLDERS + FILE STORAGE + SEARCH
@@ -30693,59 +30473,6 @@ window.reportsCurrentFolder =
 
 /* =====================================================
    ENSURE REPORT FOLDERS
-===================================================== */
-
-function ensureReportsFolders(project){
-
-    if(!project.reportsFolders){
-
-        project.reportsFolders = [
-
-            {
-                id: "root",
-                name: "Reports",
-                parentId: null,
-                files: []
-            }
-
-        ];
-
-        persist();
-
-    }
-
-
-    if(
-        !project.reportsFolders.find(
-            folder =>
-                String(folder.id) === "root"
-        )
-    ){
-
-        project.reportsFolders.unshift({
-
-            id: "root",
-            name: "Reports",
-            parentId: null,
-            files: []
-
-        });
-
-        persist();
-
-    }
-
-
-    return project.reportsFolders;
-
-}
-/* =====================================================
-   WEEKLY REPORTS MODULE - STEP 1
-===================================================== */
-
-
-/* =====================================================
-   ENSURE WEEKLY REPORTS
 ===================================================== */
 
 function ensureWeeklyReports(project){
@@ -69148,6 +68875,7 @@ startManagementMeetingReminderWatcher();
     exportBtn.textContent = value ? 'Please wait…' : 'Export Full Backup';
   }
   toggle.addEventListener('click', function(){
+    if(almIsProjectManager()) return;
     const opening = card.style.display !== 'block';
     card.style.display = opening ? 'block' : 'none';
     toggle.setAttribute('aria-expanded', String(opening));
@@ -69297,6 +69025,7 @@ startManagementMeetingReminderWatcher();
     return {bytes:blob.size, jsonBytes:new Blob([json]).size};
   }
   exportBtn.addEventListener('click', async function(){
+    if(almIsProjectManager()) return;
     if(busy) return;
     setBusy(true); setStatus('Collecting ALM data and attachments…', false);
     try{
@@ -69414,7 +69143,7 @@ startManagementMeetingReminderWatcher();
     keysToRemove.forEach(function(key){localStorage.removeItem(key);});
     for(const key of Object.keys(data.localStorage)) localStorage.setItem(key, data.localStorage[key]);
   }
-  restoreBtn.addEventListener('click', function(){if(!busy) fileInput.click();});
+  restoreBtn.addEventListener('click', function(){if(!busy && !almIsProjectManager()) fileInput.click();});
   fileInput.addEventListener('change', async function(){
     const file = fileInput.files && fileInput.files[0];
     if(!file || busy) return;
@@ -69534,6 +69263,7 @@ try{
  runtime=createAlmRuntime({createClient});
  runtime.auth.client.auth.onAuthStateChange((event)=>{
   if(event==='PASSWORD_RECOVERY')showRecoveryForm();
+  if(event==='SIGNED_OUT' && window.almSession) showLogin('You have signed out.');
  });
  if(recoveryMode)showRecoveryForm();
 }catch(error){
@@ -69556,20 +69286,32 @@ function installAlmTenderActionGuards(){
  });
 }
 
-function exposeSession(session){
+async function exposeSession(session){
+ document.documentElement.classList.add('alm-auth-pending');
+ resetProjectView();
+ const epoch=projectEpoch;
+ const verified=await loadSupabaseProjectsReadOnly(runtime,session);
+ if(epoch!==projectEpoch || runtime.getSession()!==session) return;
+ projects=window.projects=verified;
+ almSupabaseProjectsLoadState='supabase-connected';
  const p=session.profile;
  window.currentUser={name:p.display_name,role:p.role==='super_admin'?'Admin':(p.role==='project_manager'?'Project Manager':'Full Access'),userId:p.user_id};
- document.documentElement.classList.remove('alm-auth-pending');
- gate.style.display='none';
- signOutButton.style.display='block';
+
  window.almRuntime=runtime;
  window.almSession=session;
  almApplyTenderUiAccess();
  almApplyRoleUi();
  installAlmTenderActionGuards();
+ showDashboard();
  window.dispatchEvent(new CustomEvent('alm:authenticated',{detail:{profile:p}}));
+ window.dispatchEvent(new CustomEvent('alm:projects-loaded'));
+ gate.style.display='none';
+ signOutButton.style.display='block';
+ document.documentElement.classList.remove('alm-auth-pending');
 }
 function showLogin(text){
+ resetProjectView();
+ window.almSession=null;
  window.currentUser=null;
  document.documentElement.classList.add('alm-auth-pending');
  gate.style.display='flex';
@@ -69580,7 +69322,7 @@ async function restore(){
  try{
   const session=await runtime.restore();
   if(recoveryMode)return;
-  if(session){exposeSession(session);return;}
+  if(session){await exposeSession(session);return;}
   showLogin('');
  }catch(error){
   showLogin('Session could not be verified. Sign in again. '+(error?.message||''));
@@ -69603,7 +69345,7 @@ form.addEventListener('submit',async event=>{
  try{
   const session=await runtime.signIn(email.value,password.value);
   password.value='';
-  exposeSession(session);
+  await exposeSession(session);
  }catch(error){message.textContent=error?.message||'Sign in failed.';}
  finally{submit.disabled=false;submit.textContent='Sign in';}
 });
@@ -69623,7 +69365,7 @@ resetForm.addEventListener('submit',async event=>{
 });
 signOutButton.addEventListener('click',async()=>{
  signOutButton.disabled=true;
- try{await runtime.signOut();showLogin('You have signed out.');}
+ try{await runtime.signOut();showLogin('You have signed out.');location.reload();}
  catch(error){alert('Sign out failed: '+(error?.message||error));}
  finally{signOutButton.disabled=false;}
 });
