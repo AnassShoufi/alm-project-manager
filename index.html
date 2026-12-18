@@ -34662,7 +34662,7 @@ const balance =
             <input
                 type="file"
                 accept="application/pdf,.pdf"
-                onchange="uploadPaymentInvoice(${project.id},${index},this.files[0])"
+                onchange="uploadPaymentInvoice(${project.id},${index},this)"
                 style="
                     width:150px;
                     font-size:11px;
@@ -39490,7 +39490,7 @@ function buildVariationPaymentStageRow(
                                             ${variationIndex},
                                             ${stageIndex},
                                             this.files[0]
-                                        )
+                                        ); this.value='';
                                     "
                                 >
 
@@ -39522,7 +39522,7 @@ function buildVariationPaymentStageRow(
                                         ${variationIndex},
                                         ${stageIndex},
                                         this.files[0]
-                                    )
+                                    ); this.value='';
                                 "
                             >
 
