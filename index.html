@@ -9545,10 +9545,7 @@ function renderProjectManagerDashboard(){
               ALM Engineering & Contracting
               — Executive Project Overview
             </p>
-            <div class="alm-dashboard-hero hero-sub">
-              <span class="alm-status-dot"></span>
-              ALM Project Manager is running normally
-            </div>
+            
           </div>
         </div>
         <div class="alm-kpi-grid">
@@ -9821,16 +9818,7 @@ ${getFlagshipImage()
                         — Executive Project Overview
                     </p>
 
-                    <div class="alm-dashboard-hero hero-sub">
-
-                        <span
-                            class="alm-status-dot"
-                        ></span>
-
-                        ALM Project Manager
-                        is running normally
-
-                    </div>
+                    
 
                 </div>
 
@@ -26218,14 +26206,7 @@ async function loadSupabaseProjectsReadOnly(){
         window.projects = projects;
         almSupabaseProjectsLoadState = "supabase-connected";
         showDashboard();
-        const page = document.getElementById("pageContent");
-        if(page){
-            const notice = document.createElement("div");
-            notice.className = "alm-supabase-read-notice";
-            notice.style.cssText = "margin:0 0 16px;padding:10px 14px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;color:#334155;font-size:13px;";
-            notice.textContent = "Projects loaded from Supabase. Project master data is saved to the cloud; project modules and attachments remain browser-local until their integrations are completed.";
-            page.prepend(notice);
-        }
+
         window.dispatchEvent(new CustomEvent("alm:projects-loaded"));
         console.info("ALM: loaded", cloudProjects.length, "projects from Supabase in read-only mode.");
     }catch(error){
@@ -28028,7 +28009,7 @@ async function(
 
 
         alert(
-            "Document uploaded successfully:\n\n" +
+            "Document saved in this browser. Close this message to start cloud sync:\n\n" +
             file.name +
             "\n\nSize: " +
             (
