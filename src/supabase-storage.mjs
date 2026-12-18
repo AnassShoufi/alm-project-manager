@@ -45,12 +45,21 @@ export function createAlmStorage({client,getProfile,bucket='alm-files'}={}){
   }
   return {path,data,alreadyExists:false};
  }
- async function downloadProjectFile({projectId,module,recordId,attachmentId=null,fileName}={}){
-  allowed(profile(),module,'view');const path=projectPath(projectId,module,recordId,fileName,attachmentId);
+ function existingPath(projectId,module,recordId,fileName,attachmentId,storagePath){
+  if(storagePath==null)return projectPath(projectId,module,recordId,fileName,attachmentId);
+  if(!['documents','drawings'].includes(module))throw new Error('Unsupported stored path module.');
+  const prefix='projects/'+safeSegment(projectId,'project UUID')+'/'+module+'/'+safeSegment(recordId,'record ID')+'/';
+  const parts=String(storagePath).slice(prefix.length).split('/');
+  if(!String(storagePath).startsWith(prefix)||parts.length>2||parts.some(s=>!s||s==='.'||s==='..'||!/^[a-zA-Z0-9._-]+$/.test(s)))
+   throw new Error('Invalid stored attachment path for this project and record.');
+  return storagePath;
+ }
+ async function downloadProjectFile({projectId,module,recordId,attachmentId=null,fileName,storagePath}={}){
+  allowed(profile(),module,'view');const path=existingPath(projectId,module,recordId,fileName,attachmentId,storagePath);
   const {data,error}=await store.download(path);if(error)throw error;return {path,file:data};
  }
- async function removeProjectFile({projectId,module,recordId,attachmentId=null,fileName}={}){
-  allowed(profile(),module,'delete');const path=projectPath(projectId,module,recordId,fileName,attachmentId);
+ async function removeProjectFile({projectId,module,recordId,attachmentId=null,fileName,storagePath}={}){
+  allowed(profile(),module,'delete');const path=existingPath(projectId,module,recordId,fileName,attachmentId,storagePath);
   return resultOrThrow(await store.remove([path]));
  }
  async function uploadTenderFile({tenderId,folderId,file,contentType,upsert=false}={}){
