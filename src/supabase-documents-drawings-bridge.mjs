@@ -58,7 +58,7 @@ async function syncNew(project, table, row, map) {
   const saved = await repo.insertProject(table, projectId, map(row));
   row._almSupabaseId = saved.id;
   row._almSupabaseSynced = true;
-  window.persist?.();
+  (window.saveBrowserCache||window.persist)?.();
 }
 async function syncFile(project, table, row, file) {
   if (!file) return;
@@ -68,7 +68,7 @@ async function syncFile(project, table, row, file) {
   const previous = (await repo.listProject(table, projectId))
     .find(item => String(item.id) === String(row._almSupabaseId));
   const uploaded = await storage.uploadProjectFile({
-    projectId, module, recordId: String(row.id), attachmentId: row.fileId || null, file, upsert: true
+    projectId, module, recordId: String(row.id), attachmentId: row.fileId || null, file, versioned: true
   });
   // Commit the new object reference before removing the previous attachment.
   await repo.updateProject(table, projectId, row._almSupabaseId, {
@@ -76,9 +76,8 @@ async function syncFile(project, table, row, file) {
     legacy_file_id: row.fileId == null ? String(row.id) : String(row.fileId)
   });
   row._almSupabaseStoragePath = uploaded.path;
-  window.persist?.();
-  if (previous?.storage_path && previous.storage_path !== uploaded.path && (!previous.legacy_file_id ||
-      String(previous.legacy_file_id) !== String(row.fileId))) {
+  (window.saveBrowserCache||window.persist)?.();
+  if (previous?.storage_path && previous.storage_path !== uploaded.path) {
     try {
       await storage.removeProjectFile({
         projectId, module, recordId: String(row.id),
@@ -129,7 +128,7 @@ async function hydrate() {
       const cloud = rows.map(r => mapper(r, local.get(String(r.id)) || local.get(String(r.legacy_file_id || '')) || {}));
       // Restore private Storage attachments into the existing per-browser IndexedDB file stores.
       // This makes a second device able to open files after metadata hydration.
-      for (const row of cloud) {
+      if (!window.almCurrentProjectId) for (const row of cloud) {
         if (!row._almSupabaseStoragePath || !row.fileId) continue;
         const isDocument = table === 'documents';
         const getLocalFile = isDocument ? window.getDocumentFile : window.getDrawingFile;
@@ -155,20 +154,23 @@ async function hydrate() {
       project[key] = cloud;
     }
   }
-  window.persist?.();
+  (window.saveBrowserCache||window.persist)?.();
 }
 
 async function syncDeletedFile(project, table, row) {
   if (!row?._almSupabaseSynced || !row._almSupabaseId) return;
   const { repo, projectId, storage } = getCloudContext(project);
   const module = table === 'documents' ? 'documents' : 'drawings';
-  if (row.fileName && row.fileId) {
-    await storage.removeProjectFile({
+  // Never remove the object while the live metadata still refers to it.
+  await repo.deleteProject(table, projectId, row._almSupabaseId);
+  if (row._almSupabaseStoragePath && row.fileId) {
+    try { await storage.removeProjectFile({
       projectId, module, recordId: String(row.id),
       storagePath: row._almSupabaseStoragePath, attachmentId: String(row.fileId), fileName: row.fileName
-    });
+    }); } catch(error) {
+      window.dispatchEvent(new CustomEvent('alm:sync-error',{detail:{operation:'cleanup',message:error.message}}));
+    }
   }
-  await repo.deleteProject(table, projectId, row._almSupabaseId);
 }
 async function syncDeletedFolder(project, table, row) {
   if (!row?._almSupabaseSynced || !row._almSupabaseId) return;
@@ -200,6 +202,41 @@ async function syncFolderTreeChanges(project, key, table, beforeRows) {
   for (const row of removed) await syncDeletedFolder(project, table, row);
 }
 
+// Resolve only the selected file. Cache by project and exact stored path so
+// another assignment or a replacement cannot reuse bytes from a stale ID.
+const pendingReads = new Map();
+function installReader(module, getter, saver) {
+  wrap(getter, async (original, args) => {
+    const project=getProject(window.almCurrentProjectId());
+    const row=project?.[module]?.find(r=>String(r.fileId)===String(args[0]));
+    if(!row?._almSupabaseStoragePath) return original.apply(window,args);
+    const session=window.almSession;
+    const {storage,projectId}=getCloudContext(project);
+    const path=row._almSupabaseStoragePath;
+    const cacheKey=JSON.stringify([session.profile.user_id,projectId,module,path]);
+    const active=()=>window.almSession===session && getProject(window.almCurrentProjectId())===project &&
+      row._almSupabaseStoragePath===path;
+    const cached=await original.call(window,cacheKey).catch(()=>null);
+    if(!active())return null;
+    if(cached?.blob)return cached;
+    if(!pendingReads.has(cacheKey)){
+      const task=storage.downloadProjectFile({projectId,module,recordId:String(row.id),
+        storagePath:path,attachmentId:String(row.fileId),fileName:row.fileName}).then(async ({file})=>{
+        if(!active())return null;
+        if(typeof window[saver]==='function'){
+          try {await window[saver](cacheKey,file);} catch(e){console.warn('File cache unavailable',e);}
+        }
+        return {id:args[0],blob:file,name:row.fileName,type:file.type||row.fileType};
+      }).catch(error=>{
+        if(active())window.dispatchEvent(new CustomEvent('alm:sync-error',{detail:{operation:'download',message:error.message}}));
+        throw error;
+      }).finally(()=>pendingReads.delete(cacheKey));
+      pendingReads.set(cacheKey,task);
+    }
+    const result=await pendingReads.get(cacheKey);
+    return active()?result:null;
+  });
+}
 function install() {
   if (!window.almSession || !window.almRuntime) return;
   for (const [name, key, table] of [
@@ -262,7 +299,16 @@ function install() {
     const row = (p.documents || []).find(x => String(x.id) === String(args[1]));
     const result = await original.apply(window, args);
     const remains = (p.documents || []).some(x => String(x.id) === String(args[1]));
-    if (row && !remains) try { await syncDeletedFile(p, 'documents', row); } catch (e) { notifyCloudError(e); }
+    if (row && !remains) try { await syncDeletedFile(p, 'documents', row); }
+    catch (error) {
+      // The cloud row survived the failed delete. Keep its reference visible for a retry.
+      if ((window.projects||[]).includes(p) && !p.documents.some(x=>String(x.id)===String(row.id))) {
+        p.documents.push(row);
+        window.saveBrowserCache?.();
+        if(String(window.almCurrentProjectId?.())===String(p.id))window.renderDocumentsSection?.(p);
+      }
+      notifyCloudError(error);
+    }
     return result;
   });
   wrap('deleteDrawing', async (original, args) => {
@@ -270,7 +316,16 @@ function install() {
     const row = (p.drawings || []).find(x => String(x.id) === String(args[1]));
     const result = await original.apply(window, args);
     const remains = (p.drawings || []).some(x => String(x.id) === String(args[1]));
-    if (row && !remains) try { await syncDeletedFile(p, 'drawings', row); } catch (e) { notifyCloudError(e); }
+    if (row && !remains) try { await syncDeletedFile(p, 'drawings', row); }
+    catch (error) {
+      // The cloud row survived the failed delete. Keep its reference visible for a retry.
+      if ((window.projects||[]).includes(p) && !p.drawings.some(x=>String(x.id)===String(row.id))) {
+        p.drawings.push(row);
+        window.saveBrowserCache?.();
+        if(String(window.almCurrentProjectId?.())===String(p.id))window.renderDrawingsSection?.(p);
+      }
+      notifyCloudError(error);
+    }
     return result;
   });
   wrap('deleteDocumentsFolder', async (original, args) => {
@@ -312,6 +367,10 @@ function install() {
     if (row) try { await syncEdit(p, 'drawings', row, cloudDrawingPayload); } catch (e) { notifyCloudError(e); }
     return result;
   });
+  if(window.almCurrentProjectId){
+    installReader('documents','getDocumentFile','saveDocumentFile');
+    installReader('drawings','getDrawingFile','saveDrawingFile');
+  }
   hydrate().catch(notifyCloudError);
 }
 if (typeof window !== 'undefined') {

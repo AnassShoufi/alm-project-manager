@@ -29,17 +29,19 @@ export function createAlmStorage({client,getProfile,bucket='alm-files'}={}){
  }
  function getProjectFilePath({projectId,module,recordId,fileName}={}){return projectPath(projectId,module,recordId,fileName);}
  function getTenderFilePath({tenderId,folderId,fileName}={}){return tenderPath(tenderId,folderId,fileName);}
- async function uploadProjectFile({projectId,module,recordId,attachmentId=null,file,contentType,upsert=false}={}){
+ async function uploadProjectFile({projectId,module,recordId,attachmentId=null,file,contentType,upsert=false,versioned=false}={}){
   const p=profile();allowed(p,module,'upload');
   if(!file||typeof file.size!=='number'||typeof file.name!=='string')throw new Error('A browser File/Blob with a name is required.');
   if(file.size<=0)throw new Error('Empty files cannot be uploaded.');
-  const path=projectPath(projectId,module,recordId,file.name,attachmentId);
+  // A replacement must not overwrite the active object before the metadata commit.
+  const path=projectPath(projectId,module,recordId,file.name,versioned?crypto.randomUUID():attachmentId);
+  if(versioned)upsert=false;
   const {data,error}=await store.upload(path,file,{upsert:Boolean(upsert),contentType:contentType||file.type||'application/octet-stream'});
   if(error){
    // A retry for the same immutable local attachment ID may encounter the object
    // created by the previous attempt. Treat only this exact-path conflict as success.
    const message=String(error.message||'').toLowerCase();
-   if(attachmentId && (error.statusCode===409 || error.status===409 || error.error==='Duplicate' || message.includes('resource already exists') || message.includes('already exists')))
+   if(!versioned && attachmentId && (error.statusCode===409 || error.status===409 || error.error==='Duplicate' || message.includes('resource already exists') || message.includes('already exists')))
     return {path,data:null,alreadyExists:true};
    throw error;
   }

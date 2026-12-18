@@ -50,7 +50,7 @@ async function hydrate() {
     const rows = await repo.listProject('project_progress_picture_links', projectId);
     project.progressPicturesDriveUrl = rows[0]?.drive_url || '';
   }
-  window.persist?.();
+  (window.saveBrowserCache||window.persist)?.();
 }
 function install() {
   if (!window.almSession || !window.almRuntime) return;

@@ -247,9 +247,9 @@ function install() {
   const hydrate=async()=> {
     suppressPersist=true;
     try { for(const p of window.projects||[]) { const ctx=projectContext(p); if(ctx) await hydrateProject(ctx); } }
+    catch(error){ window.dispatchEvent(new CustomEvent('alm:sync-error',{detail:{message:error.message}}));return; }
     finally { suppressPersist=false; }
-    if(typeof window.persist==='function') window.persist();
-    queueSync();
+    (window.saveBrowserCache||window.persist)?.();
   };
   window.addEventListener('alm:authenticated',hydrate);
   window.addEventListener('alm:projects-loaded',hydrate);

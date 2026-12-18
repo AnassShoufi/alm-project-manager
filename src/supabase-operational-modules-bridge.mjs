@@ -137,7 +137,7 @@ function queueSync(projectId){
    await syncRows(ctx,table,rows);
    if(table==="variations") for(const variation of rows) await syncStages(ctx,variation);
   }
-  try{window.persist?.();}catch(e){console.warn("Local backup after cloud sync failed",e);}
+  try{(window.saveBrowserCache||window.persist)?.();}catch(e){console.warn("Local backup after cloud sync failed",e);}
   window.dispatchEvent(new CustomEvent("alm:sync-success",{detail:{projectId:String(projectId),source:"operational-modules"}}));
  }).catch(error=>{
   console.error("ALM operational cloud sync failed:",error);
@@ -174,7 +174,7 @@ async function hydrate(){
    }
   }
  }
- try{window.persist?.();}catch(e){console.warn("Hydrated local backup failed",e);}
+ try{(window.saveBrowserCache||window.persist)?.();}catch(e){console.warn("Hydrated local backup failed",e);}
 }
 async function deleteCloudRow(projectId,table,legacyId){
  const ctx=projectContext(projectId);if(!ctx||!legacyId)return;
@@ -266,7 +266,7 @@ function install(){
    ["deleteVariationPaymentStage",0],["deleteVariation",0]
   ].forEach(([name,index])=>wrap(name,index));
  }
- hydrate().then(()=>{ for(const p of window.projects||[]) if(p._supabaseId) queueSync(p.id); })
+ hydrate()
   .catch(error=>{
    console.error("ALM operational module hydration failed:",error);
    window.dispatchEvent(new CustomEvent("alm:sync-error",{detail:{message:"Could not load project data from Supabase: "+(error?.message||String(error))}}));

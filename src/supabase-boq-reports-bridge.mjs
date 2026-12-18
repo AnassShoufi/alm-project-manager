@@ -53,7 +53,7 @@ async function syncBOQs(ctx){
   if(!row.id)row.id=crypto.randomUUID();
   const id=String(row.id),payload=boqToDb(row),old=byId.get(id);
   let saved;
-  if(old){const patch={};for(const [k,v] of Object.entries(payload))if(!same(v,old[k]))patch[k]=v;
+  if(old){const patch={};for(const [k,v] of Object.entries(payload))if(!['id','file_name','file_type'].includes(k)&&!same(v,old[k]))patch[k]=v;
    if(Object.keys(patch).length)await ctx.repo.updateProject('boq_files',ctx.pid,old.id,patch);saved=old;
   }else if(row._almSupabaseId) continue; else saved=await ctx.repo.insertProject('boq_files',ctx.pid,payload);
   row._almSupabaseId=saved.id;
@@ -65,14 +65,14 @@ async function syncBOQs(ctx){
     String(row._almSupabaseFileFingerprint||'')!==fingerprint);
    if(fileChanged){
     const oldStoragePath=saved.storage_path||null,oldFileName=saved.file_name||null;
-    const up=await ctx.storage.uploadProjectFile({projectId:ctx.pid,module:'boq',recordId:saved.id,file,upsert:true});
+    const up=await ctx.storage.uploadProjectFile({projectId:ctx.pid,module:'boq',recordId:saved.id,file,versioned:true});
     await ctx.repo.updateProject('boq_files',ctx.pid,saved.id,{
      storage_path:up.path,file_name:file.name,file_type:file.type||'application/octet-stream'
     });
     row._almSupabaseStoragePath=up.path;
     row._almSupabaseFileFingerprint=fingerprint;
     if(oldStoragePath&&oldFileName&&oldStoragePath!==up.path){
-     try{await ctx.storage.removeProjectFile({projectId:ctx.pid,module:'boq',recordId:saved.id,fileName:oldFileName});}
+     try{await ctx.storage.removeProjectFile({projectId:ctx.pid,module:'boq',recordId:saved.id,storagePath:oldStoragePath,fileName:oldFileName});}
      catch(e){console.warn('New BOQ attachment is active, but previous cloud attachment cleanup failed:',e);}
     }
    }else row._almSupabaseStoragePath=saved.storage_path||null;
@@ -96,7 +96,7 @@ async function syncReports(ctx){
  for(const row of rows){
   const payload=reportToDb(row),old=(row._almSupabaseId&&byId.get(String(row._almSupabaseId)))||byLegacy.get(String(row.id));
   let saved;
-  if(old){const patch={};for(const [k,v] of Object.entries(payload))if(!same(v,old[k]))patch[k]=v;
+  if(old){const patch={};for(const [k,v] of Object.entries(payload))if(!['legacy_file_id','file_name','file_type'].includes(k)&&!same(v,old[k]))patch[k]=v;
    if(Object.keys(patch).length)await ctx.repo.updateProject('report_files',ctx.pid,old.id,patch);saved=old;
   }else if(row._almSupabaseId) continue; else saved=await ctx.repo.insertProject('report_files',ctx.pid,payload);
   row._almSupabaseId=saved.id;
@@ -105,13 +105,13 @@ async function syncReports(ctx){
   if(file&&(!saved.storage_path||String(saved.legacy_file_id)!==String(row.fileId)||
     String(row._almSupabaseFileFingerprint||'')!==String(fingerprint||''))){
    const uploaded=await ctx.storage.uploadProjectFile({projectId:ctx.pid,module:'weekly_reports',recordId:saved.id,
-    attachmentId:row.fileId||null,file,upsert:true});
-   await ctx.repo.updateProject('report_files',ctx.pid,saved.id,{storage_path:uploaded.path,file_name:file.name,
+    attachmentId:row.fileId||null,file,versioned:true});
+   await ctx.repo.updateProject('report_files',ctx.pid,saved.id,{storage_path:uploaded.path,legacy_file_id:row.fileId,file_name:file.name,
     file_type:file.type||'application/octet-stream'});
-   row._almSupabaseStoragePath=uploaded.path;row._almSupabaseFileFingerprint=fingerprint;window.persist?.();pendingReportFiles.delete(String(row.fileId));
+   row._almSupabaseStoragePath=uploaded.path;row._almSupabaseFileFingerprint=fingerprint;(window.saveBrowserCache||window.persist)?.();pendingReportFiles.delete(String(row.fileId));
    if(old?.storage_path&&old.storage_path!==uploaded.path){
     try{await ctx.storage.removeProjectFile({projectId:ctx.pid,module:'weekly_reports',recordId:saved.id,
-      attachmentId:old.legacy_file_id,fileName:old.file_name});}catch(e){console.warn('Old report attachment cleanup failed',e);}
+      storagePath:old.storage_path,attachmentId:old.legacy_file_id,fileName:old.file_name});}catch(e){console.warn('Old report attachment cleanup failed',e);}
    }
   }else row._almSupabaseStoragePath=saved.storage_path||null;
  }
@@ -146,7 +146,7 @@ async function hydrate(){
    const boqById=new Map(boqLocal.filter(x=>x.id).map(x=>[String(x.id),x]));
    const mergedBoq=boqRemote.map(r=>({...boqById.get(String(r.id)),id:String(r.id),folderId:r.folder_id??null,
     fileName:r.file_name,fileType:r.file_type||'',uploadedBy:r.uploaded_by||'',date:r.uploaded_date||'',
-    fileData:boqById.get(String(r.id))?.fileData||r.legacy_file_data||null,_almSupabaseId:r.id,_almSupabaseStoragePath:r.storage_path||null}));
+    fileData:boqById.get(String(r.id))?._almSupabaseStoragePath===r.storage_path ? (boqById.get(String(r.id))?.fileData||r.legacy_file_data||null) : (r.storage_path?null:r.legacy_file_data||null),_almSupabaseId:r.id,_almSupabaseStoragePath:r.storage_path||null}));
    const bIds=new Set(boqRemote.map(r=>String(r.id)));for(const row of boqLocal)if(!row._almSupabaseId && !bIds.has(String(row.id)))mergedBoq.push(row);p.boqs=mergedBoq;
    const reportLocal=Array.isArray(p.reports)?p.reports:[],reportRemote=await ctx.repo.listProject('report_files',ctx.pid);
    const localById=new Map();for(const row of reportLocal){localById.set(String(row.id),row);if(row.fileId)localById.set(String(row.fileId),row);}
@@ -157,14 +157,14 @@ async function hydrate(){
      fileName:r.file_name||old.fileName||'',fileType:r.file_type||old.fileType||'',uploadedBy:r.uploaded_by||old.uploadedBy||'',
      date:r.uploaded_date||old.date||'',fileId:r.legacy_file_id||old.fileId||null,
      _almSupabaseId:r.id,_almSupabaseStoragePath:r.storage_path||null};
-    if(r.storage_path&&row.fileId&&typeof window.getReportFile==='function'&&!await window.getReportFile(row.fileId)){
-     const dl=await ctx.storage.downloadProjectFile({projectId:ctx.pid,module:'weekly_reports',recordId:r.id,
+    if(r.storage_path&&row.fileId&&typeof window.getReportFile==='function'&&(old._almSupabaseStoragePath!==r.storage_path||!await window.getReportFile(row.fileId))){
+     try{const dl=await ctx.storage.downloadProjectFile({projectId:ctx.pid,module:'weekly_reports',recordId:r.id,
       storagePath:r.storage_path,projectName:p.name,folderId:r.folder_id,attachmentId:row.fileId,fileName:r.file_name});
      if(typeof window.saveReportFile==='function'){
       await window.saveReportFile(row.fileId,dl.file);
       row._almSupabaseFileFingerprint=await reportFileFingerprint(dl.file);
       pendingReportFiles.delete(String(row.fileId));
-     }
+     }}catch(error){window.dispatchEvent(new CustomEvent('alm:sync-error',{detail:{operation:'download',message:error.message}}));}
     }
     mergedReports.push(row);
    }
@@ -173,21 +173,20 @@ async function hydrate(){
    p.reports=mergedReports;
   }
  }finally{suppress=false;}
- if(typeof window.persist==='function')window.persist();
- queue();
+ (window.saveBrowserCache||window.persist)?.();
 }
 async function deleteReportCloud(projectId,report){
  const p=(window.projects||[]).find(x=>String(x.id)===String(projectId)),ctx=p&&ctxFor(p);if(!ctx||!report)return;
  const db=(await ctx.repo.listProject('report_files',ctx.pid)).find(r=>String(r.legacy_id)===String(report.id));if(!db)return;
  // Use the cloud attachment identity, not the possibly stale local IndexedDB metadata.
- if(db.storage_path&&db.legacy_file_id)await ctx.storage.removeProjectFile({projectId:ctx.pid,module:'weekly_reports',recordId:db.id,attachmentId:db.legacy_file_id,fileName:db.file_name||report.fileName});
  await ctx.repo.deleteProject('report_files',ctx.pid,db.id);
+ if(db.storage_path){try{await ctx.storage.removeProjectFile({projectId:ctx.pid,module:'weekly_reports',recordId:db.id,storagePath:db.storage_path,attachmentId:db.legacy_file_id,fileName:db.file_name||report.fileName});}catch(error){window.dispatchEvent(new CustomEvent('alm:sync-error',{detail:{operation:'cleanup',message:error.message}}));}}
 }
 async function deleteBoqCloud(projectId,row){
  const p=(window.projects||[]).find(x=>String(x.id)===String(projectId)),ctx=p&&ctxFor(p);if(!ctx||!row?.id)return;
  const db=(await ctx.repo.listProject('boq_files',ctx.pid)).find(r=>String(r.id)===String(row.id));if(!db)return;
- if(db.storage_path)await ctx.storage.removeProjectFile({projectId:ctx.pid,module:'boq',recordId:db.id,fileName:db.file_name||row.fileName});
  await ctx.repo.deleteProject('boq_files',ctx.pid,db.id);
+ if(db.storage_path){try{await ctx.storage.removeProjectFile({projectId:ctx.pid,module:'boq',recordId:db.id,storagePath:db.storage_path,fileName:db.file_name||row.fileName});}catch(error){window.dispatchEvent(new CustomEvent('alm:sync-error',{detail:{operation:'cleanup',message:error.message}}));}}
 }
 function wrapDelete(name,lookup,handler){
  const original=window[name];if(typeof original!=='function'||original.__almBoqReportWrapped)return;
@@ -285,9 +284,10 @@ function install(){
  wrapFolderDelete('deleteBOQFolder','boqFolders','boq_folders','boqs','boq_files');
  wrapFolderDelete('deleteReportsFolder','reportsFolders','report_folders','reports','report_files');
  wrapViewBOQ();
- window.addEventListener('alm:authenticated',hydrate);
- window.addEventListener('alm:projects-loaded',hydrate);
- if(window.almSession)hydrate();
+ const load=()=>hydrate().catch(emitError);
+ window.addEventListener('alm:authenticated',load);
+ window.addEventListener('alm:projects-loaded',load);
+ if(window.almSession)load();
 }
 if(typeof window!=='undefined'){
  window.addEventListener('alm:authenticated',install);

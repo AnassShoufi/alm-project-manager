@@ -1,8 +1,8 @@
 // Runtime composition root. Caller supplies the official Supabase JS createClient.
 import {createAlmAuth} from './supabase-auth-gateway.mjs';
-import {createAlmRepository} from './supabase-repository.mjs';
+import {createAlmRepository} from './supabase-repository.mjs?v=classic-12';
 import {createAlmProjectAdapter} from './supabase-project-adapter.mjs';
-import {createAlmStorage} from './supabase-storage.mjs?v=20261218-10';
+import {createAlmStorage} from './supabase-storage.mjs?v=classic-12';
 
 export function createAlmRuntime({createClient}={}){
  const auth=createAlmAuth({createClient});
