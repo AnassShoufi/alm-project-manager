@@ -135,3 +135,27 @@ test('refresh drops deleted cloud rows while retaining unsynced local work', asy
   assert.deepEqual(keys.filter(k=>!p[k].some(r=>r.id==='draft')),[]);
   assert.equal(writes.some(w=>w.includes('gone')),false);
 });
+
+test('one unavailable document does not stop later downloads or drawing hydration',async()=>{
+ const project={id:'qa2',_supabaseId:'p'};
+ const downloads=[],saved=[],errors=[];
+ window.projects=[project];
+ window.addEventListener('alm:sync-error',e=>errors.push(e.detail));
+ window.getDocumentFile=window.getDrawingFile=async()=>null;
+ window.saveDocumentFile=window.saveDrawingFile=async id=>saved.push(id);
+ window.almRuntime.getStorage=()=>({downloadProjectFile:async args=>{
+  downloads.push(args.storagePath);
+  if(args.recordId==='missing')throw new Error('Object not found');
+  return {file:new Blob(['ok'])};
+ }});
+ window.almRuntime.getRepository=()=>({listProject:async t=>{
+  const ids=t==='documents'?['missing','ok']:t==='drawings'?['plan']:[];
+  return ids.map(id=>({id,file_name:'x.pdf',storage_path:'projects/p/'+t+'/'+id+'/x.pdf'}));
+ }});
+ window.dispatchEvent(new CustomEvent('alm:projects-loaded'));
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(project.documents.length,2);
+ assert.deepEqual(saved,['ok','plan']);
+ assert.equal(downloads[1],'projects/p/documents/ok/x.pdf');
+ assert.equal(errors.filter(e=>e.operation==='download').length,1);
+});
