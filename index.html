@@ -9003,8 +9003,8 @@ html.alm-auth-pending body>*:not(#almAuthGate):not(#almAuthSignOut){visibility:h
 
 </style>
 
-<link rel="stylesheet" href="./src/portfolio.css">
-<script src="./src/portfolio.js"></script>
+<link rel="stylesheet" href="./src/portfolio.css?v=2">
+<script src="./src/portfolio.js?v=2"></script>
 </head>
 
 <body>
@@ -9408,59 +9408,7 @@ html.alm-auth-pending body>*:not(#almAuthGate):not(#almAuthSignOut){visibility:h
    PROJECT DATA
 ========================= */
 
-const defaultProjects = [
-    {
-        id: 1,
-        name: "Manhattan",
-        code: "MAN-001",
-        client: "Client A",
-        manager: "Project Manager",
-        location: "",
-        contractValue: "",
-        startDate: "",
-        completionDate: "",
-        status: "Active",
-        progress: 65,
-        description: ""
-    },
-    {
-        id: 2,
-        name: "Beverly",
-        code: "BEV-001",
-        client: "Client B",
-        manager: "Project Manager",
-        location: "",
-        contractValue: "",
-        startDate: "",
-        completionDate: "",
-        status: "Delayed",
-        progress: 42,
-        description: ""
-    },
-    {
-        id: 3,
-        name: "Zilco Project",
-        code: "ZIL-001",
-        client: "Client C",
-        manager: "Project Manager",
-        location: "",
-        contractValue: "",
-        startDate: "",
-        completionDate: "",
-        status: "Active",
-        progress: 78,
-        description: ""
-    }
-];
-
-let projects = JSON.parse(localStorage.getItem("alm_projects"));
-
-if (!projects) {
-    projects = defaultProjects;
-    localStorage.setItem("alm_projects", JSON.stringify(projects));
-}
-    window.projects = projects;
-
+let projects = window.projects = [];
 let editingId = null;
 
 
@@ -9488,7 +9436,9 @@ function almSafeStorageSet(key, serializedValue){
 
 function persist(){
     try{
-        return almSafeStorageSet("alm_projects", JSON.stringify(projects));
+        const uid=window.almSession?.profile?.user_id;
+        if(!uid || almSupabaseProjectsLoadState!=='supabase-connected') return false;
+        return almSafeStorageSet('alm_projects:'+uid, JSON.stringify(projects));
     }catch(error){
         almReportStorageFailure("alm_projects (serialization)", error);
         return false;
@@ -9514,6 +9464,7 @@ function almApplyRoleUi(){
     if(tasks) tasks.style.setProperty("display", isPM ? "none" : "", "important");
     if(settings) settings.style.setProperty("display", isPM ? "none" : "", "important");
     if(tenders) tenders.style.setProperty("display", almCanAccessTenders() ? "" : "none", "important");
+    if(search) search.hidden = isPM;
     if(search) search.placeholder = isPM ? "Search assigned projects..." : "Search projects, clients or managers...";
 }
 function showDashboard(){
@@ -9633,6 +9584,11 @@ ${almCanManageFlagshipImage()
 }
 
 function showProjects(){
+    if(almIsProjectManager()){
+        if(projects.length===1) openProject(projects[0].id);
+        else showDashboard();
+        return;
+    }
 
     document.getElementById("pageContent").innerHTML = `
 
@@ -25018,6 +24974,7 @@ async function deleteProject(id){
 ========================= */
 
 function searchProjects(){
+    if(almIsProjectManager()){showDashboard();return;}
 
     const search = document
         .getElementById("globalSearch")
@@ -25180,7 +25137,7 @@ window.addEventListener("alm:authenticated", almApplyTenderUiAccess);
    ADMIN ONLY — ANASS SHOUFI
 ===================================================== */
 
-const FLAGSHIP_IMAGE_KEY = "alm_flagship_building_image";
+
 const FLAGSHIP_BUCKET = "alm-brand-assets";
 const FLAGSHIP_PATH = "flagship/alm-flagship-building.jpg";
 
@@ -25209,27 +25166,6 @@ async function almUploadFlagshipBlob(blob){
     if(error) throw error;
     return true;
 }
-
-/* Migrate the previous browser-local image once, so the existing
-   Super Admin browser does not lose its current flagship image. */
-async function almMigrateLegacyFlagshipImage(){
-    if(!almCanManageFlagshipImage()) return;
-    const legacy = localStorage.getItem(FLAGSHIP_IMAGE_KEY);
-    if(!legacy || legacy.startsWith("https://")) return;
-    try{
-        const response = await fetch(legacy);
-        if(!response.ok) throw new Error("Could not read the previously saved image.");
-        const blob = await response.blob();
-        await almUploadFlagshipBlob(blob);
-        localStorage.removeItem(FLAGSHIP_IMAGE_KEY);
-        if(typeof showDashboard === "function") showDashboard();
-    }catch(error){
-        console.error("Flagship image migration failed:", error);
-    }
-}
-window.addEventListener("alm:authenticated", () => {
-    almMigrateLegacyFlagshipImage();
-});
 
 window.handleFlagshipImageUpload = async function(input){
     if(!almCanManageFlagshipImage()){
@@ -25640,43 +25576,40 @@ function renderDrawingsPage(project){
    SUPABASE PROJECT READ SYNC
    Read-only: localStorage remains the browser backup.
 ========================= */
-let almSupabaseProjectsLoadState = "local";
-async function loadSupabaseProjectsReadOnly(){
-    const runtime = window.almRuntime;
-    if(!runtime || typeof runtime.getProjectAdapter !== "function") return;
-    try{
-        const adapter = runtime.getProjectAdapter();
-        const cloudProjects = await adapter.list();
-        if(!Array.isArray(cloudProjects)) throw new Error("Supabase returned an invalid project list.");
-        const localById = new Map(projects.map(project => [String(project.id), project]));
-        projects = cloudProjects.map(cloudProject => {
-            const localProject = localById.get(String(cloudProject.id)) || {};
-            // Preserve local-only module data; Supabase supplies the project master fields.
-            return {...localProject, ...cloudProject};
-        });
-        window.projects = projects;
-        almSupabaseProjectsLoadState = "supabase-connected";
-        showDashboard();
-
-        window.dispatchEvent(new CustomEvent("alm:projects-loaded"));
-        console.info("ALM: loaded", cloudProjects.length, "projects from Supabase in read-only mode.");
-    }catch(error){
-        almSupabaseProjectsLoadState = "local-fallback";
-        console.error("ALM Supabase project read failed; keeping local project data:", error);
-    }
+let almSupabaseProjectsLoadState = "locked";
+let projectEpoch=0;
+function resetProjectView(){
+    ++projectEpoch;
+    projects = window.projects = [];
+    currentProjectId = editingId = null;
+    almSupabaseProjectsLoadState = "locked";
+    document.getElementById('globalSearch').value='';
+    document.getElementById('pageContent').replaceChildren();
+    document.querySelectorAll('.modal-overlay').forEach(m=>m.style.display='none');
 }
-window.addEventListener("alm:authenticated", () => {
-    loadSupabaseProjectsReadOnly();
-});
-window.addEventListener("alm:signed-out", () => {
-    almSupabaseProjectsLoadState = "local";
-});
+async function loadSupabaseProjectsReadOnly(runtime, session){
+    const {profile,user}=session;
+    if(!profile.is_active || !user?.id || user.id!==profile.user_id) throw Error('Invalid project session.');
+    const adapter=runtime.getProjectAdapter();
+    let rows=await adapter.list();
+    if(!Array.isArray(rows)) throw Error('Invalid project list.');
+    if(profile.role==='project_manager'){
+        const {data,error}=await runtime.auth.client.from('user_project_access')
+          .select('user_id,project_id,is_active,expires_at').eq('user_id',user.id).eq('is_active',true);
+        if(error || !Array.isArray(data)) throw Error('Unable to verify project assignment. Please sign in again.');
+        rows=AlmPortfolio.assignedProjects(rows,data,user.id);
+        if(rows.length>1) throw Error('Multiple project assignments. Ask your administrator to confirm one project.');
+    }else if(!['super_admin','full_access'].includes(profile.role)){
+        throw Error('Unknown project role.');
+    }
+    let cached=[];
+    try{
+        const saved=JSON.parse(localStorage.getItem('alm_projects:'+user.id)||'[]');
+        if(Array.isArray(saved)) cached=saved;
+    }catch{ /* Never substitute cached projects for the verified list. */ }
+    return rows.map(row=>({...cached.find(c=>c?._supabaseId===row._supabaseId),...row}));
+}
 
-/* =========================
-   INITIAL LOAD
-========================= */
-
-showDashboard();
     /* =====================================================
    DOCUMENTS MODULE - NEW
    FOLDERS + FILE STORAGE + SEARCH
@@ -68985,6 +68918,7 @@ try{
  runtime=createAlmRuntime({createClient});
  runtime.auth.client.auth.onAuthStateChange((event)=>{
   if(event==='PASSWORD_RECOVERY')showRecoveryForm();
+  if(event==='SIGNED_OUT' && window.almSession) showLogin('You have signed out.');
  });
  if(recoveryMode)showRecoveryForm();
 }catch(error){
@@ -69007,20 +68941,32 @@ function installAlmTenderActionGuards(){
  });
 }
 
-function exposeSession(session){
+async function exposeSession(session){
+ document.documentElement.classList.add('alm-auth-pending');
+ resetProjectView();
+ const epoch=projectEpoch;
+ const verified=await loadSupabaseProjectsReadOnly(runtime,session);
+ if(epoch!==projectEpoch || runtime.getSession()!==session) return;
+ projects=window.projects=verified;
+ almSupabaseProjectsLoadState='supabase-connected';
  const p=session.profile;
  window.currentUser={name:p.display_name,role:p.role==='super_admin'?'Admin':(p.role==='project_manager'?'Project Manager':'Full Access'),userId:p.user_id};
- document.documentElement.classList.remove('alm-auth-pending');
- gate.style.display='none';
- signOutButton.style.display='block';
+
  window.almRuntime=runtime;
  window.almSession=session;
  almApplyTenderUiAccess();
  almApplyRoleUi();
  installAlmTenderActionGuards();
+ showDashboard();
  window.dispatchEvent(new CustomEvent('alm:authenticated',{detail:{profile:p}}));
+ window.dispatchEvent(new CustomEvent('alm:projects-loaded'));
+ gate.style.display='none';
+ signOutButton.style.display='block';
+ document.documentElement.classList.remove('alm-auth-pending');
 }
 function showLogin(text){
+ resetProjectView();
+ window.almSession=null;
  window.currentUser=null;
  document.documentElement.classList.add('alm-auth-pending');
  gate.style.display='flex';
@@ -69031,7 +68977,7 @@ async function restore(){
  try{
   const session=await runtime.restore();
   if(recoveryMode)return;
-  if(session){exposeSession(session);return;}
+  if(session){await exposeSession(session);return;}
   showLogin('');
  }catch(error){
   showLogin('Session could not be verified. Sign in again. '+(error?.message||''));
@@ -69054,7 +69000,7 @@ form.addEventListener('submit',async event=>{
  try{
   const session=await runtime.signIn(email.value,password.value);
   password.value='';
-  exposeSession(session);
+  await exposeSession(session);
  }catch(error){message.textContent=error?.message||'Sign in failed.';}
  finally{submit.disabled=false;submit.textContent='Sign in';}
 });
@@ -69074,7 +69020,7 @@ resetForm.addEventListener('submit',async event=>{
 });
 signOutButton.addEventListener('click',async()=>{
  signOutButton.disabled=true;
- try{await runtime.signOut();showLogin('You have signed out.');}
+ try{await runtime.signOut();showLogin('You have signed out.');location.reload();}
  catch(error){alert('Sign out failed: '+(error?.message||error));}
  finally{signOutButton.disabled=false;}
 });
