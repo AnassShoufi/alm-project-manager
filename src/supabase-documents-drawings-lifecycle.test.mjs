@@ -74,6 +74,7 @@ globalThis.window = {
 await import('./supabase-documents-drawings-bridge.mjs');
 window.almSession = { user: { id: 'test-user' } };
 window.dispatchEvent(new CustomEvent('alm:authenticated'));
+window.dispatchEvent(new CustomEvent('alm:projects-loaded'));
 window.projects.push(project);
 
 test('drawing replacement activates new cloud attachment before deleting old attachment', async () => {
@@ -82,6 +83,9 @@ test('drawing replacement activates new cloud attachment before deleting old att
   const file = { name: 'new.pdf', type: 'application/pdf', size: 20 };
   await window.uploadDrawingFile(project.id, 'drawing-row-1', file);
 
+  for (const action of ['upload', 'update', 'remove']) {
+    assert.equal(calls.filter(c => c[0] === action).length, 1, action + ' must run once after both startup events');
+  }
   const uploadIndex = calls.findIndex(x => x[0] === 'upload');
   const updateIndex = calls.findIndex(x => x[0] === 'update');
   const removeIndex = calls.findIndex(x => x[0] === 'remove');
