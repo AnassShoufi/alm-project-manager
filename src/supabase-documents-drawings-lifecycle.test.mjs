@@ -112,3 +112,26 @@ test('failed old-file cleanup does not roll back the active new attachment', asy
   assert.equal(project.drawings[0]._almSupabaseStoragePath,
     'projects/project-1/drawings/drawing-row-1/attachment-new/new.pdf');
 });
+
+test('refresh drops deleted cloud rows while retaining unsynced local work', async () => {
+  const cached = () => [{id:'gone',_almSupabaseId:'cloud-gone',_almSupabaseSynced:true}, {id:'draft',name:'Draft',title:'Draft'}];
+  const keys=['documents','documentsFolders','drawings','drawingsFolders','boqFolders','reportsFolders','boqs','reports','todoList','subcontractors','equipment','payments','manpowerRecords','weeklyReports','variations'];
+  const p={id:'qa',_supabaseId:'project-qa',...Object.fromEntries(keys.map(k=>[k,cached()]))};
+  const writes=[];
+  window.projects=[p];
+  window.almSession={profile:{is_active:true}};
+  window.almRuntime.getRepository=()=>({
+    listProject:async()=>[],
+    insertProject:async(table,pid,payload)=>{writes.push(JSON.stringify(payload));return {id:'new-'+table,...payload}},
+    listSubcontractorWorkItems:async()=>[],listVariationPaymentStages:async()=>[]
+  });
+  window.persist=()=>{};
+  window.dispatchEvent(new CustomEvent('alm:projects-loaded'));
+  await import('./supabase-boq-reports-bridge.mjs');
+  await import('./supabase-todos-subcontractors-bridge.mjs');
+  await import('./supabase-operational-modules-bridge.mjs');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(keys.filter(k=>p[k].some(r=>r.id==='gone')),[]);
+  assert.deepEqual(keys.filter(k=>!p[k].some(r=>r.id==='draft')),[]);
+  assert.equal(writes.some(w=>w.includes('gone')),false);
+});
