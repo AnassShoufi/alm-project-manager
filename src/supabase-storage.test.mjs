@@ -12,3 +12,23 @@ test('project file deletion is subject to module delete permission',async()=>{co
 
 test('attachment-scoped project files can be downloaded and removed using the same generated path',async()=>{const m=mockStorage();const s=createAlmStorage({client:m.client,getProfile:()=>wael});const args={projectId:'p1',module:'documents',recordId:'r1',attachmentId:'att-9',fileName:'spec.pdf'};const expected='projects/p1/documents/r1/att-9/spec.pdf';const downloaded=await s.downloadProjectFile(args);assert.equal(downloaded.path,expected);await s.removeProjectFile(args);assert.deepEqual(m.calls.filter(x=>x[0]==='download'||x[0]==='remove').map(x=>x[1]),[expected, [expected]]);});
 test('attachment path segments are validated for download and removal',async()=>{const m=mockStorage();const s=createAlmStorage({client:m.client,getProfile:()=>wael});await assert.rejects(()=>s.downloadProjectFile({projectId:'p1',module:'documents',recordId:'r1',attachmentId:'../other',fileName:'x.pdf'}),/Invalid attachment ID/);await assert.rejects(()=>s.removeProjectFile({projectId:'p1',module:'documents',recordId:'r1',attachmentId:'../other',fileName:'x.pdf'}),/Invalid attachment ID/);assert.equal(m.calls.filter(x=>x[0]==='download'||x[0]==='remove').length,0);});
+
+test('resolve both stored layouts and reject paths outside the selected record',async()=>{
+ const m=mockStorage(),s=createAlmStorage({client:m.client,getProfile:()=>wael});
+ for(const module of ['documents','drawings']){
+  const args={projectId:'p',module,recordId:'r',attachmentId:'r',fileName:'renamed.pdf'};
+  for(const suffix of ['file.pdf','old-id/file.pdf']){
+   const storagePath='projects/p/'+module+'/r/'+suffix;
+   await s.downloadProjectFile({...args,storagePath});
+   assert.equal(m.calls.at(-1)[1],storagePath);
+   await s.removeProjectFile({...args,storagePath});
+   assert.deepEqual(m.calls.at(-1)[1],[storagePath]);
+  }
+  for(const storagePath of ['projects/q/'+module+'/r/file.pdf','projects/p/'+module+'/r2/file.pdf','projects/p/'+module+'/r/../file.pdf','projects/p/'+module+'/r/%2e%2e/file.pdf','projects/p/boq/r/file.pdf']){
+   const before=m.calls.length;
+   await assert.rejects(s.downloadProjectFile({...args,storagePath}));
+   await assert.rejects(s.removeProjectFile({...args,storagePath}));
+   assert.equal(m.calls.length,before);
+  }
+ }
+});

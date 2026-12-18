@@ -3,11 +3,13 @@ const recent = new Map();
 let banner;
 function showSyncError(event) {
   const message = String(event?.detail?.message || 'Unknown synchronization error');
+  const read = event?.detail?.operation === 'download';
+  const key = (read ? 'read:' : 'write:') + message;
   const now = Date.now();
-  const last = recent.get(message) || 0;
+  const last = recent.get(key) || 0;
   if (now - last < 8000) return;
-  recent.set(message, now);
-  if (!banner) {
+  recent.set(key, now);
+  if (!banner || banner.isConnected === false) {
     banner = document.createElement('section');
     banner.id = 'alm-cloud-sync-warning';
     banner.setAttribute('role', 'alert');
@@ -17,16 +19,8 @@ function showSyncError(event) {
     host.prepend(banner);
   }
   const line = document.createElement('div');
-  line.textContent = 'CLOUD SAVE FAILED — Your latest change may exist only in this browser. Do not close this page until the issue is resolved. Details: ' + message;
+  line.textContent = read ? 'ATTACHMENT DOWNLOAD FAILED — ' + message + '. Other files will continue loading.' : 'CLOUD SAVE FAILED — Your latest change may exist only in this browser. Do not close this page until the issue is resolved. Details: ' + message;
   banner.append(line);
   while (banner.children.length > 4) banner.firstElementChild.remove();
 }
 window.addEventListener('alm:sync-error', showSyncError);
-window.addEventListener('alm:sync-success', () => {
-  if (banner) {
-    const line = document.createElement('div');
-    line.textContent = 'Cloud synchronization completed successfully. Confirm that all pending changes have been saved before leaving this page.';
-    line.style.color = '#166534';
-    banner.append(line);
-  }
-});

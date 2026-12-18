@@ -77,12 +77,12 @@ async function syncFile(project, table, row, file) {
   });
   row._almSupabaseStoragePath = uploaded.path;
   window.persist?.();
-  if (previous?.storage_path && previous.legacy_file_id &&
-      String(previous.legacy_file_id) !== String(row.fileId)) {
+  if (previous?.storage_path && previous.storage_path !== uploaded.path && (!previous.legacy_file_id ||
+      String(previous.legacy_file_id) !== String(row.fileId))) {
     try {
       await storage.removeProjectFile({
         projectId, module, recordId: String(row.id),
-        attachmentId: String(previous.legacy_file_id), fileName: previous.file_name
+        storagePath: previous.storage_path, attachmentId: previous.legacy_file_id, fileName: previous.file_name
       });
     } catch (error) {
       console.warn('New attachment is active, but previous cloud attachment cleanup failed:', error);
@@ -135,14 +135,20 @@ async function hydrate() {
         const getLocalFile = isDocument ? window.getDocumentFile : window.getDrawingFile;
         const saveLocalFile = isDocument ? window.saveDocumentFile : window.saveDrawingFile;
         if (typeof getLocalFile !== 'function' || typeof saveLocalFile !== 'function') continue;
-        const localFile = await getLocalFile(String(row.fileId));
-        if (localFile) continue;
-        const module = isDocument ? 'documents' : 'drawings';
-        const downloaded = await storage.downloadProjectFile({
-          projectId, module, recordId: String(row.id),
-          attachmentId: String(row.fileId), fileName: row.fileName || undefined
-        });
-        if (downloaded?.file) await saveLocalFile(String(row.fileId), downloaded.file);
+        try {
+          const localFile = await getLocalFile(String(row.fileId));
+          if (localFile) continue;
+          const module = isDocument ? 'documents' : 'drawings';
+          const downloaded = await storage.downloadProjectFile({
+            projectId, module, recordId: String(row.id),
+            storagePath: row._almSupabaseStoragePath, attachmentId: String(row.fileId), fileName: row.fileName || undefined
+          });
+          if (downloaded?.file) await saveLocalFile(String(row.fileId), downloaded.file);
+        } catch (error) {
+          window.dispatchEvent(new CustomEvent('alm:sync-error', {detail:{
+            operation:'download', message: table + ' / ' + (row.fileName || row.id) + ': ' + (error?.message || error)
+          }}));
+        }
       }
       const seen = new Set(cloud.map(r => String(r.id)));
       for (const row of current) if (!row._almSupabaseId && !seen.has(String(row.id))) cloud.push(row);
@@ -159,7 +165,7 @@ async function syncDeletedFile(project, table, row) {
   if (row.fileName && row.fileId) {
     await storage.removeProjectFile({
       projectId, module, recordId: String(row.id),
-      attachmentId: String(row.fileId), fileName: row.fileName
+      storagePath: row._almSupabaseStoragePath, attachmentId: String(row.fileId), fileName: row.fileName
     });
   }
   await repo.deleteProject(table, projectId, row._almSupabaseId);
