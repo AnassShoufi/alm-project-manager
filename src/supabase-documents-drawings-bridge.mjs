@@ -99,7 +99,7 @@ function wrap(name, handler) {
   const original = window[name];
   if (typeof original !== 'function' || wrapped.has(original)) return;
   const replacement = function(...args) { return handler.call(this, original, args); };
-  wrapped.add(original);
+  wrapped.add(replacement);
   window[name] = replacement;
 }
 function snapshot(list) {
