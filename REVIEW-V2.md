@@ -8,11 +8,11 @@ Baseline 56ef88b3964c41cd78f53f6fde3b96c2d6e60c76. This branch contains the ERP 
 - The dashboard passes original ID types to openProject. This avoids the old PM table converting numeric identifiers to strings before strict comparison.
 - The global search field had two IDs and the role handler selected the second one. Aligned the ID and the placeholder with actual search fields.
 - Hid creation in PM search and deletion in PM search and portfolio tables. Added a PM guard to deleteProject. These UI checks complement database authorization.
-- Extracted portfolio presentation into src/portfolio.js and src/portfolio.css. The ERP retains company imagery and existing role-dependent quick actions. The sample site uses an architectural illustration instead.
+- Extracted portfolio presentation into src/portfolio.js and src/portfolio.css. The ERP retains company imagery and existing role-dependent quick actions. Both views use a plain banner unless the configured flagship loads. The sample site has no connection to the image bucket.
 
 ## Before production adoption
 
-1. Prioritize account switching and connection loss. In index.html, exposeSession reveals the app before loadSupabaseProjectsReadOnly finishes. The load failure path retains browser-local records. A shared browser may display stale records. Require successful authorized hydration before displaying project data, scope caches by account and clear visible state during sign-out. Test two users in the same browser with an interrupted load. This is a code review finding, not a confirmed disclosure.
+1. Verify account switching and connection loss with authenticated staging sessions. The dashboard now waits for cloud authorization. PM visibility is the intersection of cloud projects and active, unexpired assignments keyed by user and project IDs. Ambiguous assignments block access. Old unscoped project cache entries are left untouched and are no longer merged. Review local-only data separately before any migration. Existing sessions need a fresh sign-in to reflect assignment changes in the UI. Keep database policies as the security boundary.
 2. Validate large portfolios. listProject and listProjects in src/supabase-repository.mjs do not iterate through result pages. Add ordered pagination with a unique tie breaker and a test beyond the configured server row limit.
 3. Review startup cost in src/supabase-documents-drawings-bridge.mjs. Hydration can download attachments before they are opened. Measure bytes and startup time, then consider on-demand downloads with explicit offline availability.
 4. The original index contains repeated openProject and ensureReportsFolders declarations. Consolidate with regression tests for project navigation and nested reports. Separate one module at a time.
@@ -20,4 +20,4 @@ Baseline 56ef88b3964c41cd78f53f6fde3b96c2d6e60c76. This branch contains the ERP 
 
 ## Verification
 
-The 71 existing Node tests passed on the baseline and the revised version. Three new portfolio tests passed locally. Run node --test src/*.test.mjs to include them. The existing workflow explicitly enumerates test files. Browser checks covered the sample status filter, project details and switching between eight executive projects and three assigned projects. No live writes, authenticated end-to-end retest, full historical branch audit or mobile device test were performed.
+All 79 local Node tests passed, including the original 71, three metric tests and five project access and presentation tests. Run node --test src/*.test.mjs to include them. The workflow explicitly enumerates files. The sample uses one assigned project. Its role selector simulates different views for the owner only and is absent in the ERP. No live writes, authenticated end-to-end retest, full historical branch audit or mobile device test were performed.
