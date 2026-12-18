@@ -48,6 +48,7 @@ async function syncLegacyTable(ctx,table,rows,map) {
       if(Object.keys(patch).length) await ctx.repo.updateProject(table,ctx.pid,old.id,patch);
       row._almSupabaseId=old.id;
     } else {
+      if(row._almSupabaseId) continue;
       const saved=await ctx.repo.insertProject(table,ctx.pid,payload);
       row._almSupabaseId=saved.id;
     }
@@ -73,7 +74,7 @@ async function syncSubcontractors(ctx) {
         const patch={}; for(const [k,v] of Object.entries(payload)) if(JSON.stringify(v??null)!==JSON.stringify(old[k]??null)) patch[k]=v;
         if(Object.keys(patch).length) await ctx.repo.updateSubcontractorWorkItem(ctx.pid,cloudSub.id,old.id,patch);
         saved=old;
-      } else saved=await ctx.repo.createSubcontractorWorkItem(ctx.pid,cloudSub.id,payload);
+      } else if(item._almSupabaseId) continue; else saved=await ctx.repo.createSubcontractorWorkItem(ctx.pid,cloudSub.id,payload);
       item._almSupabaseId=saved.id;
       const stages=Array.isArray(item.stages)?item.stages:[];
       const dbStages=await ctx.repo.listSubcontractorStages(ctx.pid,saved.id);
@@ -86,6 +87,7 @@ async function syncSubcontractors(ctx) {
           if(Object.keys(patch).length) await ctx.repo.updateSubcontractorStage(ctx.pid,saved.id,prior.id,patch);
           stage._almSupabaseId=prior.id;
         } else {
+          if(stage._almSupabaseId) continue;
           const created=await ctx.repo.createSubcontractorStage(ctx.pid,saved.id,sp);
           stage._almSupabaseId=created.id;
         }
@@ -103,7 +105,7 @@ async function hydrateProject(ctx) {
   const todoMap=new Map(localTodos.map(x=>[String(x.id),x]));
   const mergedTodos=todos.map(r=>({...todoMap.get(String(r.legacy_id)) ,...todoFromDb(r)}));
   const todoIds=new Set(todos.map(r=>String(r.legacy_id)));
-  for(const row of localTodos) if(!todoIds.has(String(row.id))) mergedTodos.push(row);
+  for(const row of localTodos) if(!row._almSupabaseId && !todoIds.has(String(row.id))) mergedTodos.push(row);
   p.todoList=mergedTodos;
   const localSubs=Array.isArray(p.subcontractors)?p.subcontractors:[];
   const subMap=new Map(localSubs.map(x=>[String(x.id),x]));
@@ -129,15 +131,15 @@ async function hydrateProject(ctx) {
         invoiceNo:st.invoice_no||'',invoiceFileName:st.invoice_file_name||'',invoiceFileType:st.invoice_file_type||'',
         invoiceStoragePath:st.invoice_storage_path||'',_almSupabaseId:st.id}));
       const stageIds=new Set(dbStages.map(st=>String(st.legacy_id)));
-      for(const st of oldStages.values()) if(!stageIds.has(String(st.id))) item.stages.push(st);
+      for(const st of oldStages.values()) if(!st._almSupabaseId && !stageIds.has(String(st.id))) item.stages.push(st);
       sub.workItems.push(item);
     }
     const itemIds=new Set(dbItems.map(w=>String(w.legacy_id)));
-    for(const item of oldItems.values()) if(!itemIds.has(String(item.id))) sub.workItems.push(item);
+    for(const item of oldItems.values()) if(!item._almSupabaseId && !itemIds.has(String(item.id))) sub.workItems.push(item);
     mergedSubs.push(sub);
   }
   const cloudSubIds=new Set(subs.map(s=>String(s.legacy_id)));
-  for(const sub of localSubs) if(!cloudSubIds.has(String(sub.id))) mergedSubs.push(sub);
+  for(const sub of localSubs) if(!sub._almSupabaseId && !cloudSubIds.has(String(sub.id))) mergedSubs.push(sub);
   p.subcontractors=mergedSubs;
 }
 async function syncAll() {
