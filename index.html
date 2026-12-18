@@ -9003,6 +9003,8 @@ html.alm-auth-pending body>*:not(#almAuthGate):not(#almAuthSignOut){visibility:h
 
 </style>
 
+<link rel="stylesheet" href="./src/portfolio.css">
+<script src="./src/portfolio.js"></script>
 </head>
 
 <body>
@@ -9055,7 +9057,7 @@ html.alm-auth-pending body>*:not(#almAuthGate):not(#almAuthSignOut){visibility:h
                 id="globalSearch"
                 class="search"
                 type="text"
-                placeholder="Search projects, tasks, documents..." id="globalSearchInput"
+                placeholder="Search projects, clients or managers..."
                 oninput="searchProjects()"
             >
         </header>
@@ -9508,481 +9510,15 @@ function almApplyRoleUi(){
     const tasks = document.getElementById("tasksNavButton");
     const settings = document.getElementById("settingsNavButton");
     const tenders = document.getElementById("tendersNavButton");
-    const search = document.getElementById("globalSearchInput");
+    const search = document.getElementById("globalSearch");
     if(tasks) tasks.style.setProperty("display", isPM ? "none" : "", "important");
     if(settings) settings.style.setProperty("display", isPM ? "none" : "", "important");
     if(tenders) tenders.style.setProperty("display", almCanAccessTenders() ? "" : "none", "important");
-    if(search) search.placeholder = isPM ? "Search assigned projects and project records..." : "Search projects, tasks, documents...";
-}
-function renderProjectManagerDashboard(){
-    const page = document.getElementById("pageContent");
-    if(!page) return;
-    const assigned = Array.isArray(projects) ? projects : [];
-    const active = assigned.filter(p => String(p.status || "").toLowerCase() === "active").length;
-    const delayed = assigned.filter(p => String(p.status || "").toLowerCase() === "delayed").length;
-    const average = assigned.length ? Math.round(assigned.reduce((sum,p)=>sum+Number(p.progress||0),0)/assigned.length) : 0;
-    const rows = assigned.map(p => `
-      <tr><td><strong>${escapeHTML(p.name || "Unnamed Project")}</strong></td>
-      <td>${escapeHTML(p.client || "-")}</td><td>${Number(p.progress || 0)}%</td>
-      <td>${escapeHTML(p.status || "Active")}</td>
-      <td><button class="action-btn" onclick="openProject('${String(p.id).replace(/'/g,"\\'")}')">Open Project</button></td></tr>`).join("");
-    page.innerHTML = `
-      <div class="alm-dashboard">
-        <div class="alm-dashboard-hero">
-          ${getFlagshipImage()
-            ? `
-              <img
-                src="${getFlagshipImage()}"
-                class="alm-welcome-building"
-                alt="ALM Flagship Building"
-              >
-            `
-            : ``
-          }
-          <div class="alm-dashboard-hero-content">
-            <h1>Good Morning, ${escapeHTML(currentUser.name)}</h1>
-            <p>
-              ALM Engineering & Contracting
-              — Executive Project Overview
-            </p>
-            
-          </div>
-        </div>
-        <div class="alm-kpi-grid">
-          <div class="alm-kpi"><div class="alm-kpi-label">Assigned Projects</div><div class="alm-kpi-number">${assigned.length}</div></div>
-          <div class="alm-kpi"><div class="alm-kpi-label">Active Projects</div><div class="alm-kpi-number">${active}</div></div>
-          <div class="alm-kpi"><div class="alm-kpi-label">Delayed Projects</div><div class="alm-kpi-number">${delayed}</div></div>
-          <div class="alm-kpi"><div class="alm-kpi-label">Average Progress</div><div class="alm-kpi-number">${average}%</div></div>
-        </div>
-        <div class="alm-dash-panel"><div class="alm-dash-panel-header"><div>
-          <div class="alm-dash-panel-title">My Assigned Projects</div>
-          <div class="alm-dash-panel-subtitle">Only projects assigned to your account</div>
-        </div></div><div class="alm-project-table-wrap"><table class="alm-project-table">
-          <thead><tr><th>Project</th><th>Client</th><th>Progress</th><th>Status</th><th>Action</th></tr></thead>
-          <tbody>${rows || '<tr><td colspan="5">No projects have been assigned to your account yet.</td></tr>'}</tbody>
-        </table></div></div>
-      </div>`;
+    if(search) search.placeholder = isPM ? "Search assigned projects..." : "Search projects, clients or managers...";
 }
 function showDashboard(){
-    if(almIsProjectManager()){ renderProjectManagerDashboard(); return; }
-
-    const active =
-        projects.filter(
-            p => p.status === "Active"
-        ).length;
-
-
-    const delayed =
-        projects.filter(
-            p => p.status === "Delayed"
-        ).length;
-
-
-    const totalProjects =
-        projects.length;
-
-
-    const averageProgress =
-        totalProjects
-            ? Math.round(
-                projects.reduce(
-                    (sum,p) =>
-                        sum + Number(p.progress || 0),
-                    0
-                ) / totalProjects
-              )
-            : 0;
-
-
-    const projectRows =
-        projects
-        .map(function(project){
-
-            const progress =
-                Number(project.progress || 0);
-
-            const status =
-                String(
-                    project.status || ""
-                ).toLowerCase();
-
-
-            return `
-
-                <tr>
-
-                    <td>
-
-                        <strong>
-                            ${escapeHTML(
-                                project.name || "Unnamed Project"
-                            )}
-                        </strong>
-
-                        <span class="alm-project-code">
-                            ${escapeHTML(
-                                project.code || ""
-                            )}
-                        </span>
-
-                    </td>
-
-
-                    <td>
-                        ${escapeHTML(
-                            project.client || "-"
-                        )}
-                    </td>
-
-
-                    <td>
-                        ${escapeHTML(
-                            project.manager || "-"
-                        )}
-                    </td>
-
-
-                    <td style="min-width:150px;">
-
-                        <div style="
-                            display:flex;
-                            justify-content:space-between;
-                            margin-bottom:5px;
-                        ">
-
-                            <span style="
-                                font-size:10px;
-                                color:#64748B;
-                            ">
-                                Progress
-                            </span>
-
-                            <strong style="
-                                font-size:10px;
-                                color:#1E293B;
-                            ">
-                                ${progress}%
-                            </strong>
-
-                        </div>
-
-
-                        <div class="alm-project-progress">
-
-                            <span
-                                style="
-                                    width:${progress}%;
-                                "
-                            ></span>
-
-                        </div>
-
-                    </td>
-
-
-                    <td>
-
-                        <span
-                            class="
-                                alm-status
-                                ${
-                                    status === "delayed"
-                                    ? "delayed"
-                                    : "active"
-                                }
-                            "
-                        >
-
-                            <span
-                                class="alm-status-dot-small"
-                            ></span>
-
-                            ${escapeHTML(
-                                project.status || "Active"
-                            )}
-
-                        </span>
-
-                    </td>
-
-
-                    <td>
-
-                        <button
-                            class="action-btn"
-                            onclick="
-                                openProject(
-                                    '${project.id}'
-                                )
-                            "
-                        >
-                            Open
-                        </button>
-
-                    </td>
-
-                </tr>
-
-            `;
-
-        })
-        .join("");
-
-
-    const performanceProjects =
-        projects
-        .slice()
-        .sort(
-            (a,b) =>
-                Number(b.progress || 0) -
-                Number(a.progress || 0)
-        )
-        .slice(0,5);
-
-
-    const performanceHTML =
-        performanceProjects
-        .map(function(project){
-
-            const progress =
-                Number(project.progress || 0);
-
-            return `
-
-                <div class="alm-project-row">
-
-                    <div class="alm-project-top">
-
-                        <span class="alm-project-name">
-                            ${escapeHTML(
-                                project.name || "Project"
-                            )}
-                        </span>
-
-                        <span class="alm-project-percent">
-                            ${progress}%
-                        </span>
-
-                    </div>
-
-
-                    <div class="alm-project-progress">
-
-                        <span
-                            style="
-                                width:${progress}%;
-                            "
-                        ></span>
-
-                    </div>
-
-                </div>
-
-            `;
-
-        })
-        .join("");
-
-
-    document.getElementById(
-        "pageContent"
-    ).innerHTML = `
-
-
-        <div class="alm-dashboard">
-
-
-            <!-- HERO -->
-
-            <div class="alm-dashboard-hero">
-${getFlagshipImage()
-    ?
-    `
-    <img
-        src="${getFlagshipImage()}"
-        class="alm-welcome-building"
-        alt="ALM Flagship Building"
-    >
-    `
-    :
-    ``
-}
-                <div class="alm-dashboard-hero-content">
-
-                    <h1>
-                       Good Morning, ${escapeHTML(currentUser.name)}
-                    </h1>
-
-                    <p>
-                        ALM Engineering & Contracting
-                        — Executive Project Overview
-                    </p>
-
-                    
-
-                </div>
-
-            </div>
-
-
-            <!-- KPI -->
-
-            <div class="alm-kpi-grid">
-
-
-                <div
-                    class="alm-kpi"
-                    style="
-                        --kpi-color:#2563EB;
-                        --kpi-bg:#EFF6FF;
-                    "
-                >
-
-                    <div class="alm-kpi-icon">
-                        ◈
-                    </div>
-
-                    <div class="alm-kpi-label">
-                        Active Projects
-                    </div>
-
-                    <div class="alm-kpi-number">
-                        ${active}
-                    </div>
-
-                    <div class="alm-kpi-footer">
-                        ${totalProjects}
-                        total projects
-                    </div>
-
-                </div>
-
-
-                <div
-                    class="alm-kpi"
-                    style="
-                        --kpi-color:#7C3AED;
-                        --kpi-bg:#F3E8FF;
-                    "
-                >
-
-                    <div class="alm-kpi-icon">
-                        ✓
-                    </div>
-
-                    <div class="alm-kpi-label">
-                        Open Tasks
-                    </div>
-
-                    <div class="alm-kpi-number">
-                        18
-                    </div>
-
-                    <div class="alm-kpi-footer">
-                        Management & project tasks
-                    </div>
-
-                </div>
-
-
-                <div
-                    class="alm-kpi"
-                    style="
-                        --kpi-color:#0891B2;
-                        --kpi-bg:#ECFEFF;
-                    "
-                >
-
-                    <div class="alm-kpi-icon">
-                        ▣
-                    </div>
-
-                    <div class="alm-kpi-label">
-                        Pending Documents
-                    </div>
-
-                    <div class="alm-kpi-number">
-                        7
-                    </div>
-
-                    <div class="alm-kpi-footer">
-                        Require attention
-                    </div>
-
-                </div>
-
-
-                <div
-                    class="alm-kpi"
-                    style="
-                        --kpi-color:#DC2626;
-                        --kpi-bg:#FEF2F2;
-                    "
-                >
-
-                    <div class="alm-kpi-icon">
-                        !
-                    </div>
-
-                    <div class="alm-kpi-label">
-                        Delayed Items
-                    </div>
-
-                    <div class="alm-kpi-number">
-                        ${delayed}
-                    </div>
-
-                    <div class="alm-kpi-footer">
-                        Projects requiring attention
-                    </div>
-
-                </div>
-
-
-            </div>
-
-
-            <!-- PERFORMANCE + QUICK ACTIONS -->
-
-            <div class="alm-dashboard-grid">
-
-
-                <div class="alm-dash-panel">
-
-                    <div class="alm-dash-panel-header">
-
-                        <div>
-
-                            <div class="alm-dash-panel-title">
-                                Project Performance
-                            </div>
-
-                            <div class="alm-dash-panel-subtitle">
-                                Current progress across your portfolio
-                            </div>
-
-                        </div>
-
-                        <strong style="
-                            color:#2563EB;
-                            font-size:18px;
-                        ">
-                            ${averageProgress}%
-                        </strong>
-
-                    </div>
-
-
-                    <div class="alm-project-performance">
-
-                        ${performanceHTML}
-
-                    </div>
-
-                </div>
-
-
-                <div class="alm-dash-panel">
+    const pm = almIsProjectManager();
+    const actions = pm ? '' : `<div class="alm-dash-panel">
 
                     <div class="alm-dash-panel-header">
 
@@ -10089,99 +9625,13 @@ ${almCanManageFlagshipImage()
 }
                     </div>
 
-                </div>
-
-
-            </div>
-
-
-            <!-- PROJECT TABLE -->
-
-            <div class="alm-dash-panel">
-
-                <div class="alm-dash-panel-header">
-
-                    <div>
-
-                        <div class="alm-dash-panel-title">
-                            Project Portfolio
-                        </div>
-
-                        <div class="alm-dash-panel-subtitle">
-                            Overview of all active ALM projects
-                        </div>
-
-                    </div>
-
-
-                    <button
-                        class="btn btn-primary"
-                        onclick="showProjects()"
-                    >
-                        View All Projects →
-                    </button>
-
-                </div>
-
-
-                <div class="alm-project-table-wrap">
-
-                    <table class="alm-project-table">
-
-                        <thead>
-
-                            <tr>
-
-                                <th>
-                                    Project
-                                </th>
-
-                                <th>
-                                    Client
-                                </th>
-
-                                <th>
-                                    Manager
-                                </th>
-
-                                <th>
-                                    Progress
-                                </th>
-
-                                <th>
-                                    Status
-                                </th>
-
-                                <th>
-                                    Action
-                                </th>
-
-                            </tr>
-
-                        </thead>
-
-                        <tbody>
-
-                            ${projectRows}
-
-                        </tbody>
-
-                    </table>
-
-                </div>
-
-            </div>
-
-
-        </div>
-
-    `;
+                </div>`;
+    AlmPortfolio.render(document.getElementById("pageContent"),projects,{
+        name:window.currentUser?.name, pm, photo:getFlagshipImage(),
+        open:project=>openProject(project.id), actions
+    });
 }
 
-
-/* =========================
-   PROJECTS PAGE
-========================= */
 function showProjects(){
 
     document.getElementById("pageContent").innerHTML = `
@@ -10791,7 +10241,7 @@ function showProjects(){
                                             </button>
 
 
-                                            <button
+                                            ${almIsProjectManager() ? "" : `<button
                                                 class="action-btn"
                                                 onclick="
                                                     deleteProject(
@@ -10800,7 +10250,7 @@ function showProjects(){
                                                 "
                                             >
                                                 Delete
-                                            </button>
+                                            </button>`}
 
                                         </div>
 
@@ -11039,11 +10489,11 @@ function projectTable(list = projects){
                                     Edit
                                 </button>
 
-                                <button
+                                ${almIsProjectManager() ? "" : `<button
                                     class="action-btn"
                                     onclick="deleteProject(${project.id})">
                                     Delete
-                                </button>
+                                </button>`}
 
                             </div>
 
@@ -25485,6 +24935,7 @@ async function saveProject(event){
 ========================= */
 
 async function deleteProject(id){
+    if(almIsProjectManager()) return;
 
     const project = projects.find(p => String(p.id) === String(id));
     if(!project) return;
@@ -25600,11 +25051,11 @@ function searchProjects(){
                 <p>${results.length} project(s) found</p>
             </div>
 
-            <button
+            ${almIsProjectManager() ? "" : `<button
                 class="btn btn-primary"
                 onclick="openNewProject()">
                 + New Project
-            </button>
+            </button>`}
 
         </div>
 
