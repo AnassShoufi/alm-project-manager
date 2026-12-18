@@ -18,3 +18,11 @@ test('cloud sync errors are surfaced as persistent user-visible alerts',()=>{
  assert.match(children[0].children[0].textContent,/CLOUD SAVE FAILED/);
  assert.match(children[0].children[0].textContent,/network timeout/);
 });
+
+test('background successes do not overwrite or multiply errors',()=>{
+ for(let i=0;i<5;i++) listeners['alm:sync-success']?.({detail:{source:'other'}});
+ assert.equal(children[0].children.length,1);
+ listeners['alm:sync-error']({detail:{operation:'download',message:'drawing.pdf missing'}});
+ assert.match(children[0].children[1].textContent,/ATTACHMENT DOWNLOAD FAILED/);
+ assert.doesNotMatch(children[0].children[1].textContent,/SAVE FAILED/);
+});
