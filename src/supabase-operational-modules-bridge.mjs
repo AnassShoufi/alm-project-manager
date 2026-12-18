@@ -100,6 +100,7 @@ async function syncRows(ctx,table,rows){
    }
    row._almSupabaseId=existing.id;
   }else{
+   if(row._almSupabaseId) continue;
    const saved=await ctx.repo.insertProject(table,ctx.pid,payload);
    row._almSupabaseId=saved.id;
   }
@@ -122,7 +123,7 @@ async function syncStages(ctx,variation){
    file_id:clean(st.fileId),file_name:clean(st.fileName),file_type:clean(st.fileType)};
   const old=stageKey.get(id);
   if(old) await ctx.repo.updateVariationPaymentStage(ctx.pid,dbParent.id,old.id,payload);
-  else await ctx.repo.createVariationPaymentStage(ctx.pid,dbParent.id,payload);
+  else if(!st._almSupabaseId) st._almSupabaseId=(await ctx.repo.createVariationPaymentStage(ctx.pid,dbParent.id,payload)).id;
  }
  // Intentionally preserve cloud stages missing from the local snapshot; explicit deletion is handled separately.
 }
@@ -155,7 +156,7 @@ async function hydrate(){
    const localById=new Map(current.map(r=>[String(r.id),r]));
    const merged=dbRows.map(db=>({...((localById.get(String(db.legacy_id??db.legacy_equipment_id)))||{}),...mapFromDb(table,db)}));
    const cloudIds=new Set(dbRows.map(db=>String(db.legacy_id??db.legacy_equipment_id)));
-   for(const row of current) if(!cloudIds.has(String(row.id))) merged.push(row);
+   for(const row of current) if(!row._almSupabaseId && !cloudIds.has(String(row.id))) merged.push(row);
    const key={weekly_reports:"weeklyReports",equipment:"equipment",manpower_records:"manpowerRecords",payments:"payments",variations:"variations"}[table];
    project[key]=merged;
    if(table==="variations"){
@@ -165,10 +166,10 @@ async function hydrate(){
      const stages=await ctx.repo.listVariationPaymentStages(ctx.pid,parent.id);
      const localStages=new Map((variation.paymentStages||[]).map(x=>[String(x.stageId),x]));
      variation.paymentStages=stages.map(st=>({...((localStages.get(String(st.legacy_stage_id)))||{}),
-      stageId:st.legacy_stage_id,invoiceValue:st.invoice_value,whtAmount:st.wht_amount,
+      _almSupabaseId:st.id,stageId:st.legacy_stage_id,invoiceValue:st.invoice_value,whtAmount:st.wht_amount,
       paymentReceived:st.payment_received,invoiceDate:st.invoice_date,receivedDate:st.received_date,
       fileId:st.file_id,fileName:st.file_name,fileType:st.file_type}));
-     for(const st of localStages.values()) if(!stages.some(x=>String(x.legacy_stage_id)===String(st.stageId))) variation.paymentStages.push(st);
+     for(const st of localStages.values()) if(!st._almSupabaseId && !stages.some(x=>String(x.legacy_stage_id)===String(st.stageId))) variation.paymentStages.push(st);
     }
    }
   }
