@@ -5769,7 +5769,7 @@ function renderSubcontractorWorkItemsHTML(
                             <button
                                 class="action-btn"
                                 onclick="
-                                    editSubcontractorWorkItem(
+                                    addSubcontractorWorkItem(
                                         '${project.id}',
                                         '${sub.id}',
                                         '${item.id}'
@@ -6338,6 +6338,8 @@ window.addSubcontractorWorkItem = function(
     }
 
 
+    if(workItemId && !item)return;
+
     /* REMOVE EXISTING MODAL */
 
     const existing =
@@ -6864,22 +6866,6 @@ window.addSubcontractorWorkItem = function(
 /* =====================================================
    CLOSE WORK ITEM FORM
 ===================================================== */
-
-window.closeSubcontractorWorkItemForm =
-function(){
-
-    const modal =
-        document.getElementById(
-            "subcontractorWorkItemFormModal"
-        );
-
-    if(modal){
-
-        modal.remove();
-
-    }
-
-};
 
 window.closeSubcontractorWorkItemForm =
 function(){
@@ -9556,34 +9542,16 @@ window.saveEquipment = function(event, projectId){
 
     };
 
-console.log(
-    "Deployment Status:",
-    document.getElementById(
-        "equipmentDeploymentStatus"
-    )?.value
-);
-  console.log(
-    "Demobilization Date:",
-    document.getElementById(
-        "equipmentDemobilizationDate"
-    )?.value
-);  
-    console.log(
-    "Demobilization Date:",
-    document.getElementById(
-        "equipmentDemobilizationDate"
-    )?.value
-);
-    console.log(
-    "Equipment Object:",
-    equipment
-);
+    if(!equipment.id || project.equipment.some(item=>String(item.id).trim()===equipment.id)){
+        alert("Enter a unique equipment ID.");
+        return;
+    }
     project.equipment.push(
         equipment
     );
 
 
-    persist();
+    saveBrowserCache();
 
 
     closeEquipmentModal();
@@ -9939,7 +9907,10 @@ window.viewEquipment = function(projectId, equipmentIndex){
    STEP 7 - EDIT EQUIPMENT
 ===================================================== */
 
+window.addEquipment = projectId => window.editEquipment(projectId, null);
+
 window.editEquipment = function(projectId, equipmentIndex){
+    const adding = equipmentIndex === null;
 
     const project =
         projects.find(
@@ -9952,9 +9923,7 @@ window.editEquipment = function(projectId, equipmentIndex){
         return;
     }
 
-    const equipment =
-        (project.equipment || [])
-        [equipmentIndex];
+    const equipment = adding ? {} : project.equipment?.[equipmentIndex];
 
     if(!equipment){
         return;
@@ -9998,7 +9967,7 @@ window.editEquipment = function(projectId, equipmentIndex){
                 <div>
 
                     <h2>
-                        Edit Equipment
+                        ${adding ? "Add Equipment" : "Edit Equipment"}
                     </h2>
 
                     <div style="
@@ -10025,16 +9994,7 @@ window.editEquipment = function(projectId, equipmentIndex){
             </div>
 
 
-            <form
-                onsubmit="
-                    updateEquipment(
-                        event,
-                        '${project.id}',
-                        ${equipmentIndex}
-                    );
-                "
-            >
-
+            <form>
                 <div
                     class="modal-body"
                     style="
@@ -10233,7 +10193,7 @@ window.editEquipment = function(projectId, equipmentIndex){
     <input
         id="equipmentMobilizationDate"
         type="date"
-        value="${equipment.mobilizationDate || ""}"
+        value="${escapeHTML(equipment.mobilizationDate || "")}"
     >
 
 </div>
@@ -10302,7 +10262,8 @@ window.editEquipment = function(projectId, equipmentIndex){
     <input
         id="equipmentDemobilizationDate"
         type="date"
-        value="${equipment.demobilizationDate || ""}"
+        value="${escapeHTML(equipment.demobilizationDate || "")}"
+        ${equipment.deploymentStatus==="Demobilized"?"required":""}
     >
 
 </div>
@@ -10351,7 +10312,7 @@ window.editEquipment = function(projectId, equipmentIndex){
                         type="submit"
                         class="btn btn-primary"
                     >
-                        Update Equipment
+                        ${adding ? "Save Equipment" : "Update Equipment"}
                     </button>
 
                 </div>
@@ -10362,6 +10323,15 @@ window.editEquipment = function(projectId, equipmentIndex){
 
     `;
 
+    modal.querySelector("form").onsubmit = event => {
+        event.preventDefault();
+        if(adding)return window.saveEquipment(event,project.id);
+        if(project.equipment[equipmentIndex]!==equipment){
+            alert("Equipment list changed. Reopen the item.");
+            return;
+        }
+        return window.updateEquipment(event,project.id,equipmentIndex);
+    };
     document.body.appendChild(
         modal
     );
@@ -10410,12 +10380,13 @@ window.updateEquipment = function(event, projectId, equipmentIndex){
     }
 
 
-    equipment.id =
-        document.getElementById(
-            "equipmentId"
-        ).value.trim();
-
-
+    const newId = document.getElementById("equipmentId").value.trim();
+    if(!newId || project.equipment.some(item=>item!==equipment && String(item.id).trim()===newId)){
+        alert("Enter a unique equipment ID.");
+        return;
+    }
+    equipment.id = newId;
+    equipment.demobilizationDate = document.getElementById("equipmentDemobilizationDate").value;
     equipment.name =
         document.getElementById(
             "equipmentName"
@@ -10467,7 +10438,7 @@ equipment.deploymentStatus =
         ).value.trim();
 
 
-    persist();
+    saveBrowserCache();
 
 
     closeEquipmentModal();
@@ -10528,7 +10499,7 @@ window.deleteEquipment = function(projectId, equipmentIndex){
     );
 
 
-    persist();
+    saveBrowserCache();
 
 
     renderEquipmentSection(
@@ -28582,7 +28553,7 @@ const reviewApproval = {
 };
 
 const report = {
-
+    _almSupabaseId: editIndex === null ? undefined : project.weeklyReports[editIndex]._almSupabaseId,
     id:
         editIndex === null
         ?
@@ -28686,7 +28657,7 @@ status:
     }
 
 
-    persist();
+    saveBrowserCache();
 
 
     closeWeeklyReportModal();
@@ -29360,7 +29331,7 @@ function(
     );
 
 
-    persist();
+    saveBrowserCache();
 
 
     renderWeeklyReportsSection(
@@ -34614,7 +34585,7 @@ const balance =
 
     let invoiceCell = "";
 
-    if(payment.fileData || payment.invoiceFileData){
+    if(payment._almStoragePath || payment.fileData || payment.invoiceFileData){
 
         invoiceCell = `
 
@@ -35012,7 +34983,7 @@ window.updatePaymentField = function(
 
     project.payments[index][field] = value;
 
-    persist();
+    saveBrowserCache();
 };
 
 
@@ -35036,7 +35007,7 @@ window.updatePaymentAmount = function(
     project.payments[index][field] =
         parsePaymentMoney(value);
 
-    persist();
+    saveBrowserCache();
 
     /*
        IMPORTANT:
@@ -35346,7 +35317,7 @@ paymentReceived:
     });
 
 
-    persist();
+    saveBrowserCache();
 
     /*
        Adding a new row is the one situation where
@@ -35362,144 +35333,36 @@ paymentReceived:
    UPLOAD INVOICE PDF
 ===================================================== */
 
-window.uploadPaymentInvoice = function(
-    projectId,
-    index,
-    input
-){
-
-    const project =
-        getPaymentsProject(projectId);
-
-    if(!project || !project.payments[index]){
-        return;
-    }
-
-    const file =
-        input.files && input.files[0];
-
-    if(!file){
-        return;
-    }
-
-
-    if(
-        file.type !== "application/pdf" &&
-        !file.name.toLowerCase().endsWith(".pdf")
-    ){
-
-        alert("Please select a PDF file.");
-
-        input.value = "";
-
-        return;
-    }
-
-
-    const reader =
-        new FileReader();
-
-
-    reader.onload = function(e){
-
-        project.payments[index].fileName =
-            file.name;
-
-        project.payments[index].fileType =
-            file.type || "application/pdf";
-
-        project.payments[index].fileData =
-            e.target.result;
-
-        persist();
-
-
-        const cell =
-            document.getElementById(
-                `payment-invoice-file-${index}`
-            );
-
-
-        if(cell){
-
-            cell.innerHTML = `
-
-                <div style="
-                    display:flex;
-                    flex-direction:column;
-                    gap:4px;
-                    align-items:center;
-                ">
-
-                    <span style="
-                        font-size:11px;
-                        max-width:130px;
-                        overflow:hidden;
-                        text-overflow:ellipsis;
-                        white-space:nowrap;
-                    ">
-                        ${escapeHTML(file.name)}
-                    </span>
-
-                    <div style="
-                        display:flex;
-                        gap:4px;
-                    ">
-
-                        <button
-                            onclick="viewPaymentInvoice(${project.id},${index})"
-                            style="
-                                border:none;
-                                background:#0d6efd;
-                                color:white;
-                                border-radius:4px;
-                                padding:4px 7px;
-                                cursor:pointer;
-                            "
-                        >
-                            View
-                        </button>
-
-                        <button
-                            onclick="downloadPaymentInvoice(${project.id},${index})"
-                            style="
-                                border:none;
-                                background:#6c757d;
-                                color:white;
-                                border-radius:4px;
-                                padding:4px 7px;
-                                cursor:pointer;
-                            "
-                        >
-                            Download
-                        </button>
-
-                        <button
-                            onclick="replacePaymentInvoice(${project.id},${index})"
-                            style="
-                                border:none;
-                                background:#198754;
-                                color:white;
-                                border-radius:4px;
-                                padding:4px 7px;
-                                cursor:pointer;
-                            "
-                        >
-                            Replace
-                        </button>
-
-                    </div>
-
-                </div>
-
-            `;
-
+async function openFinancialPdf(project,variation,row,download){
+    const popup = download ? null : window.open("about:blank","_blank");
+    try{
+        if(!download && !popup)throw Error("Allow pop-ups to view this PDF.");
+        if(popup)popup.opener=null;
+        const file=await window.almReadFinancialPdf(project,variation,row);
+        const url=URL.createObjectURL(new Blob([file],{type:"application/pdf"}));
+        setTimeout(()=>URL.revokeObjectURL(url),60000);
+        if(popup)popup.location.replace(url);
+        else{
+            const link=document.createElement("a");
+            link.href=url;
+            link.download=row.fileName||"Invoice.pdf";
+            link.click();
         }
-
-    };
-
-
-    reader.readAsDataURL(file);
+    }catch(error){
+        popup?.close();
+        alert("Could not open the PDF. "+error.message);
+    }
+}
+window.uploadPaymentInvoice = async function(projectId,index,input){
+    const project=getPaymentsProject(projectId);
+    const row=project?.payments?.[index],file=input.files?.[0];
+    if(!row||!file)return;
+    try{
+        await window.almSaveFinancialPdf(project,null,row,file);
+        if(String(currentProjectId)===String(projectId)&&document.getElementById("payment-invoice-file-"+index))renderPaymentsSection(project);
+    }catch(error){
+        alert("Invoice upload could not be confirmed. "+error.message);
+    }finally{input.value="";}
 
 };
 
@@ -35556,6 +35419,7 @@ window.viewPaymentInvoice = function(
 
     const payment =
         project.payments[index];
+    if(payment._almStoragePath)return openFinancialPdf(project,null,payment,false);
 
     const fileData =
         payment.fileData ||
@@ -35659,8 +35523,9 @@ window.downloadPaymentInvoice = function(
 
     const payment =
         project.payments[index];
+    if(payment._almStoragePath)return openFinancialPdf(project,null,payment,true);
 
-    if(!payment.fileData){
+    if(!payment.fileData && !payment.invoiceFileData){
 
         alert("No invoice PDF attached.");
 
@@ -35672,7 +35537,7 @@ window.downloadPaymentInvoice = function(
         document.createElement("a");
 
     link.href =
-        payment.fileData;
+        payment.fileData || payment.invoiceFileData;
 
     link.download =
         payment.fileName ||
@@ -35724,7 +35589,7 @@ window.deletePayment = function(
 
     project.payments.splice(index,1);
 
-    persist();
+    saveBrowserCache();
 
     renderPaymentsSection(project);
 
@@ -38335,7 +38200,7 @@ function(projectId){
 
     });
 
-    persist();
+    saveBrowserCache();
 
     renderVariationsSection(
         project
@@ -38372,7 +38237,7 @@ function(
     project.variations[index][field] =
         value;
 
-    persist();
+    saveBrowserCache();
 
     renderVariationsSection(
         project
@@ -38442,7 +38307,7 @@ function(
     variation.paymentReceived =
         totals.received;
 
-    persist();
+    saveBrowserCache();
 
     updateVariationSummary(
         project
@@ -40249,7 +40114,7 @@ function(
 
     });
 
-    persist();
+    saveBrowserCache();
 
     renderVariationsSection(
         project
@@ -40301,7 +40166,7 @@ function(
     stage[field] =
         value;
 
-    persist();
+    saveBrowserCache();
 
     updateVariationStageSummaryInPlace(
         project,
@@ -40621,7 +40486,7 @@ if(mainStatusEl){
        SAVE
     */
 
-    persist();
+    saveBrowserCache();
 
     /*
        UPDATE STAGE SUMMARY
@@ -40773,7 +40638,7 @@ window.deleteVariationPaymentStage = async function(projectId, variationIndex, s
     const oldStages = variation.paymentStages;
     variation.paymentStages = oldStages.filter((item, i) => i !== stageIndex);
     try{
-        persist();
+        saveBrowserCache();
     }catch(error){
         variation.paymentStages = oldStages;
         console.error("Payment stage deletion could not be saved:", error);
@@ -41083,221 +40948,19 @@ function createVariationFileId(){
    UPLOAD PDF
 ===================================================== */
 
-window.uploadVariationStagePDF =
-async function(
-    projectId,
-    variationIndex,
-    stageIndex,
-    file
-){
-
-    if(!file){
-        return;
-    }
-
-    if(
-        file.type !== "application/pdf" &&
-        !file.name
-            .toLowerCase()
-            .endsWith(".pdf")
-    ){
-
-        alert(
-            "Please select a PDF file only."
-        );
-
-        return;
-
-    }
-
-    const project =
-        getVariationsProject(
-            projectId
-        );
-
-    if(!project){
-        return;
-    }
-
-    const variation =
-        project.variations[
-            variationIndex
-        ];
-
-    if(!variation){
-        return;
-    }
-
-    const stage =
-        variation.paymentStages[
-            stageIndex
-        ];
-
-    if(!stage){
-        return;
-    }
-
+window.uploadVariationStagePDF = window.replaceVariationStagePDF =
+async function(projectId,variationIndex,stageIndex,file){
+    const project=getVariationsProject(projectId);
+    const variation=project?.variations?.[variationIndex];
+    const stage=variation?.paymentStages?.[stageIndex];
+    if(!file||!stage)return;
     try{
-
-        const fileId =
-            createVariationFileId();
-
-        await saveVariationPDF(
-            fileId,
-            file
-        );
-
-        stage.fileId =
-            fileId;
-
-        stage.fileName =
-            file.name;
-
-        stage.fileType =
-            file.type ||
-            "application/pdf";
-
-        persist();
-
-        renderVariationsSection(
-            project
-        );
-
+        await window.almSaveFinancialPdf(project,variation,stage,file);
+        if(String(currentProjectId)===String(projectId)&&document.getElementById("variations-total-submitted"))renderVariationsSection(project);
+    }catch(error){
+        alert("Payment stage PDF upload could not be confirmed. "+error.message);
     }
-    catch(error){
-
-        console.error(
-            "Variation PDF upload error:",
-            error
-        );
-
-        alert(
-            "The PDF could not be saved.\n\n" +
-            error.message
-        );
-
-    }
-
 };
-
-
-/* =====================================================
-   REPLACE PDF
-===================================================== */
-
-window.replaceVariationStagePDF =
-async function(
-    projectId,
-    variationIndex,
-    stageIndex,
-    file
-){
-
-    if(!file){
-        return;
-    }
-
-    if(
-        file.type !== "application/pdf" &&
-        !file.name
-            .toLowerCase()
-            .endsWith(".pdf")
-    ){
-
-        alert(
-            "Please select a PDF file only."
-        );
-
-        return;
-
-    }
-
-    const project =
-        getVariationsProject(
-            projectId
-        );
-
-    if(!project){
-        return;
-    }
-
-    const variation =
-        project.variations[
-            variationIndex
-        ];
-
-    if(!variation){
-        return;
-    }
-
-    const stage =
-        variation.paymentStages[
-            stageIndex
-        ];
-
-    if(!stage){
-        return;
-    }
-
-    try{
-
-        // Preserve the existing PDF until the new file and its metadata are saved.
-        const oldFileId = stage.fileId || null;
-        const oldFileName = stage.fileName;
-        const oldFileType = stage.fileType;
-
-        const fileId = createVariationFileId();
-
-        await saveVariationPDF(
-            fileId,
-            file
-        );
-
-        stage.fileId = fileId;
-        stage.fileName = file.name;
-        stage.fileType = file.type || "application/pdf";
-
-        try{
-            persist();
-        }catch(persistError){
-            stage.fileId = oldFileId;
-            stage.fileName = oldFileName;
-            stage.fileType = oldFileType;
-            try{
-                await deleteVariationPDF(fileId);
-            }catch(cleanupError){
-                console.error("Failed to clean up unsaved replacement variation PDF:", cleanupError);
-            }
-            throw persistError;
-        }
-
-        if(oldFileId){
-            // This helper currently logs and swallows IndexedDB delete failures.
-            // That can leave an orphan, but it will not break the new active attachment.
-            await deleteVariationPDF(oldFileId);
-        }
-
-        renderVariationsSection(
-            project
-        );
-
-    }
-    catch(error){
-
-        console.error(
-            "Variation PDF replace error:",
-            error
-        );
-
-        alert(
-            "The PDF could not be replaced.\n\n" +
-            error.message
-        );
-
-    }
-
-};
-
 
 /* =====================================================
    VIEW PDF
@@ -41346,6 +41009,7 @@ async function(
 
     }
 
+    if(stage._almStoragePath)return openFinancialPdf(project,variation,stage,false);
     try{
 
         const record =
@@ -41447,6 +41111,7 @@ async function(
 
     }
 
+    if(stage._almStoragePath)return openFinancialPdf(project,variation,stage,true);
     try{
 
         const record =
@@ -45150,7 +44815,7 @@ window.deleteVariation = async function(projectId, index){
     const oldVariations = project.variations;
     project.variations = oldVariations.filter((item, i) => i !== index);
     try{
-        persist();
+        saveBrowserCache();
     }catch(error){
         project.variations = oldVariations;
         console.error("Variation deletion could not be saved:", error);
@@ -46358,7 +46023,7 @@ window.almAddManpowerDeployment = function(projectId){
 
     });
 
-    persist();
+    saveBrowserCache();
 
     renderManpowerSection(project);
 
@@ -46408,7 +46073,7 @@ window.almUpdateManpowerField = function(
     }
 
 
-    persist();
+    saveBrowserCache();
 
 };
 
@@ -46455,7 +46120,7 @@ window.almDeleteManpower = function(
         1
     );
 
-    persist();
+    saveBrowserCache();
 
     renderManpowerSection(project);
 
@@ -53894,11 +53559,11 @@ let runtime;
 try{
  const [{createClient},{createAlmRuntime}]=await Promise.all([
   import('https://esm.sh/@supabase/supabase-js@2'),
-  import('./src/supabase-runtime.mjs?v=classic-12'),
+  import('./src/supabase-runtime.mjs?v=classic-13'),
   import('./src/supabase-documents-drawings-bridge.mjs?v=classic-12'),
   import('./src/supabase-todos-subcontractors-bridge.mjs?v=classic-12'),
   import('./src/supabase-boq-reports-bridge.mjs?v=classic-12'),
-  import('./src/supabase-operational-modules-bridge.mjs?v=classic-12'),
+  import('./src/supabase-operational-modules-bridge.mjs?v=classic-13'),
   import('./src/supabase-progress-pictures-bridge.mjs?v=classic-12'),
   import('./src/supabase-sync-notifications.mjs?v=classic-12'),
   import('./src/alm-user-management.mjs')

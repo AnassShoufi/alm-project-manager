@@ -49,7 +49,7 @@ export function createAlmStorage({client,getProfile,bucket='alm-files'}={}){
  }
  function existingPath(projectId,module,recordId,fileName,attachmentId,storagePath){
   if(storagePath==null)return projectPath(projectId,module,recordId,fileName,attachmentId);
-  if(!['documents','drawings','weekly_reports','boq'].includes(module))throw new Error('Unsupported stored path module.');
+  if(!['documents','drawings','weekly_reports','boq','payments','variations'].includes(module))throw new Error('Unsupported stored path module.');
   const prefix='projects/'+safeSegment(projectId,'project UUID')+'/'+module+'/'+safeSegment(recordId,'record ID')+'/';
   const parts=String(storagePath).slice(prefix.length).split('/');
   if(!String(storagePath).startsWith(prefix)||parts.length>2||parts.some(s=>!s||s==='.'||s==='..'||!/^[a-zA-Z0-9._-]+$/.test(s)))

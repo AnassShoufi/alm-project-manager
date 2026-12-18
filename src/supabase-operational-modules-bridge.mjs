@@ -57,7 +57,7 @@ function mapFromDb(table,row){
   scope:row.scope,type:row.manpower_type,trade:row.trade,company:row.company,manpower:row.manpower,remarks:row.remarks,_almSupabaseId:row.id};
  if(table==="payments") return {id:row.legacy_id,paymentNumber:row.payment_number,paymentType:row.payment_type,
   contractor:row.contractor,invoiceValue:row.invoice_value,whtAmount:row.wht_amount,paymentReceived:row.payment_received,
-  paymentDate:row.payment_date,fileName:row.file_name,fileType:row.file_type,fileData:row.legacy_invoice_file_data,_almSupabaseId:row.id};
+  paymentDate:row.payment_date,_almStoragePath:row.storage_path||null,fileName:row.file_name,fileType:row.file_type,fileData:row.legacy_invoice_file_data,_almSupabaseId:row.id};
  if(table==="variations") return {id:row.legacy_id,variationNumber:row.variation_number,variationType:row.variation_type,
   description:row.description,contractor:row.contractor,submittedValue:row.submitted_value,whtAmount:row.wht_amount,
   status:row.status,paymentStages:[],_almSupabaseId:row.id};
@@ -85,57 +85,136 @@ function sameDbValue(field,localValue,dbValue){
 export function changedDbFields(payload,existing){
  return Object.keys(payload).filter(key=>!sameDbValue(key,payload[key],existing?.[key]));
 }
-async function syncRows(ctx,table,rows){
+function editedFields(payload,existing,prior){
+ return changedDbFields(payload,existing).filter(key=>!prior||!sameDbValue(key,payload[key],prior[key]));
+}
+async function syncRows(ctx,table,rows,before){
  const dbRows=await ctx.repo.listProject(table,ctx.pid);
  const key=table==="equipment"?"legacy_equipment_id":"legacy_id";
  const byLegacy=new Map(dbRows.filter(r=>r[key]!=null).map(r=>[String(r[key]),r]));
  for(const row of rows){
   if(!row.id) row.id=table.toUpperCase()+"-"+Date.now()+"-"+Math.random().toString(36).slice(2,8);
-  const id=String(row.id),payload=mapToDb(table,row),existing=byLegacy.get(id);
+  const id=String(row.id),payload=mapToDb(table,row),existing=row._almSupabaseId
+    ? dbRows.find(r=>r.id===row._almSupabaseId) : byLegacy.get(id);
+  if(table==="equipment" && byLegacy.has(id) && byLegacy.get(id).id!==row._almSupabaseId)
+   throw Error("Equipment ID already exists. Refresh and check the equipment list.");
   if(existing){
-   const changed=changedDbFields(payload,existing);
+   if(table==="payments"){
+    delete payload.file_name; delete payload.file_type; delete payload.legacy_invoice_file_data;
+   }
+   const prior=before?.get(row);
+   const changed=editedFields(payload,existing,prior?mapToDb(table,JSON.parse(prior)):null);
    if(changed.length){
     const patch=Object.fromEntries(changed.map(field=>[field,payload[field]]));
     await ctx.repo.updateProject(table,ctx.pid,existing.id,patch);
    }
    row._almSupabaseId=existing.id;
   }else{
-   if(row._almSupabaseId) continue;
+   if(row._almSupabaseId) throw Error("Record no longer available. Refresh before editing.");
    const saved=await ctx.repo.insertProject(table,ctx.pid,payload);
    row._almSupabaseId=saved.id;
   }
  }
  // Never delete cloud rows merely because they are absent from a local snapshot.
 }
-async function syncStages(ctx,variation){
- const parent=await ctx.repo.listProject("variations",ctx.pid);
- const dbParent=parent.find(r=>String(r.legacy_id)===String(variation.id));
- if(!dbParent) return;
+function stageFields(st){
+ return {legacy_stage_id:String(st.stageId),invoice_value:num(st.invoiceValue),wht_amount:num(st.whtAmount),
+  payment_received:num(st.paymentReceived??st.receivedValue),invoice_date:clean(st.invoiceDate),received_date:clean(st.receivedDate),
+  file_id:clean(st.fileId),file_name:clean(st.fileName),file_type:clean(st.fileType)};
+}
+async function syncStages(ctx,variation,selected,stageBefore){
+ if(selected&&!selected.length)return;
+ const dbParent={id:variation._almSupabaseId};
+ if(!dbParent.id)throw Error("Save the variation first.");
  const dbStages=await ctx.repo.listVariationPaymentStages(ctx.pid,dbParent.id);
  const stages=Array.isArray(variation.paymentStages)?variation.paymentStages:[];
  const stageKey=new Map(dbStages.filter(x=>x.legacy_stage_id!=null).map(x=>[String(x.legacy_stage_id),x]));
- const ids=new Set();
+
  for(const st of stages){
+  if(selected&&!selected.includes(st))continue;
   if(!st.stageId) st.stageId="stage-"+Date.now()+"-"+Math.random().toString(36).slice(2,8);
-  const id=String(st.stageId);ids.add(id);
-  const payload={legacy_stage_id:id,invoice_value:num(st.invoiceValue),wht_amount:num(st.whtAmount),
-   payment_received:num(st.paymentReceived??st.receivedValue),invoice_date:clean(st.invoiceDate),received_date:clean(st.receivedDate),
-   file_id:clean(st.fileId),file_name:clean(st.fileName),file_type:clean(st.fileType)};
-  const old=stageKey.get(id);
-  if(old) await ctx.repo.updateVariationPaymentStage(ctx.pid,dbParent.id,old.id,payload);
-  else if(!st._almSupabaseId) st._almSupabaseId=(await ctx.repo.createVariationPaymentStage(ctx.pid,dbParent.id,payload)).id;
+  const id=String(st.stageId);
+  const payload=stageFields(st);
+  const old=st._almSupabaseId?dbStages.find(r=>r.id===st._almSupabaseId):stageKey.get(id);
+  if(old){
+   delete payload.file_id; delete payload.file_name; delete payload.file_type;
+   const prior=stageBefore?.get(st);
+   const changed=editedFields(payload,old,prior?stageFields(JSON.parse(prior)):null);
+   if(changed.length)await ctx.repo.updateVariationPaymentStage(ctx.pid,dbParent.id,old.id,
+    Object.fromEntries(changed.map(k=>[k,payload[k]])));
+   st._almSupabaseId=old.id;
+  }else{
+   if(st._almSupabaseId)throw Error("Payment stage no longer available.");
+   st._almSupabaseId=(await ctx.repo.createVariationPaymentStage(ctx.pid,dbParent.id,payload)).id;
+  }
  }
  // Intentionally preserve cloud stages missing from the local snapshot; explicit deletion is handled separately.
 }
 let syncChain=Promise.resolve();
 let installing=false;
-function queueSync(projectId){
+function financialContext(project,variation,row,session){
+ const ctx=projectContext(project.id);
+ if(!ctx||ctx.project!==project||session!==window.almSession||
+    !(variation?project.variations.includes(variation)&&variation.paymentStages.includes(row):project.payments.includes(row)))
+  throw Error("The account or selected record changed. Reopen the project.");
+ return ctx;
+}
+async function readPdf(project,variation,row){
+ const session=window.almSession,ctx=financialContext(project,variation,row,session);
+ const storagePath=row._almStoragePath;
+ if(!storagePath)throw Error("No saved PDF.");
+ const {file}=await ctx.runtime.getStorage().downloadProjectFile({
+  projectId:ctx.pid,module:variation?"variations":"payments",recordId:row._almSupabaseId,storagePath
+ });
+ financialContext(project,variation,row,session);
+ return file;
+}
+function savePdf(project,variation,row,file){
+ const session=window.almSession;
+ const task=syncChain.then(async()=>{
+  if(!file?.size || await file.slice(0,5).text()!=="%PDF-")throw Error("Select a valid PDF.");
+  const ctx=financialContext(project,variation,row,session);
+  const module=variation?"variations":"payments";
+  if(!row._almSupabaseId){
+   await syncRows(ctx,module,[variation||row]);
+   if(variation)await syncStages(ctx,variation,[row]);
+  }
+  financialContext(project,variation,row,session);
+  const storage=ctx.runtime.getStorage(),old=row._almStoragePath;
+  const target={projectId:ctx.pid,module,recordId:row._almSupabaseId};
+  const {path}=await storage.uploadProjectFile({...target,file,contentType:"application/pdf",versioned:true});
+  financialContext(project,variation,row,session);
+  const patch={storage_path:path,file_name:file.name,file_type:"application/pdf"};
+  // A lost response may mean the database committed. Never remove the new object on an ambiguous failure.
+  if(variation){
+   patch.file_id=crypto.randomUUID();
+   await ctx.repo.updateVariationPaymentStage(ctx.pid,variation._almSupabaseId,target.recordId,patch);
+   row.fileId=patch.file_id;
+  }else{
+   await ctx.repo.updateProject(module,ctx.pid,target.recordId,{...patch,legacy_invoice_file_data:null});
+   row.fileData=null; row.invoiceFileData=null;
+  }
+  Object.assign(row,{_almStoragePath:path,fileName:file.name,fileType:patch.file_type});
+  financialContext(project,variation,row,session);
+  try{window.saveBrowserCache?.();}catch(e){console.warn("PDF saved, local cache unavailable",e);}
+  if(old&&old!==path){
+   try{await storage.removeProjectFile({...target,storagePath:old});}
+   catch(e){console.warn("Previous PDF retained in storage",e);}
+  }
+ });
+ syncChain=task.catch(()=>{});
+ return task;
+}
+function queueSync(project,table,changed,session,remove,stages,before,stageBefore){
+ const projectId=project.id;
  syncChain=syncChain.then(async()=>{
-  const ctx=projectContext(projectId);if(!ctx)return;
-  for(const table of TABLES){
-   const rows=localArray(ctx.project,table);
-   await syncRows(ctx,table,rows);
-   if(table==="variations") for(const variation of rows) await syncStages(ctx,variation);
+  const ctx=projectContext(projectId);
+  if(ctx?.project!==project||session!==window.almSession)throw Error("Session or project changed before save.");
+  if(remove)await remove(ctx);
+  const rows=changed.filter(r=>localArray(project,table).includes(r));
+  if(rows.length){
+   await syncRows(ctx,table,rows,before);
+   if(table==="variations") for(const variation of rows)await syncStages(ctx,variation,stages,stageBefore);
   }
   try{(window.saveBrowserCache||window.persist)?.();}catch(e){console.warn("Local backup after cloud sync failed",e);}
   window.dispatchEvent(new CustomEvent("alm:sync-success",{detail:{projectId:String(projectId),source:"operational-modules"}}));
@@ -154,7 +233,7 @@ async function hydrate(){
    const dbRows=await ctx.repo.listProject(table,ctx.pid);
    const current=localArray(project,table);
    const localById=new Map(current.map(r=>[String(r.id),r]));
-   const merged=dbRows.map(db=>({...((localById.get(String(db.legacy_id??db.legacy_equipment_id)))||{}),...mapFromDb(table,db)}));
+   const merged=dbRows.map(db=>({...((localById.get(String(db.legacy_id??db.legacy_equipment_id)))||{}),...mapFromDb(table,db),...(table==="variations"?{paymentStages:localById.get(String(db.legacy_id))?.paymentStages||[]}:{} )}));
    const cloudIds=new Set(dbRows.map(db=>String(db.legacy_id??db.legacy_equipment_id)));
    for(const row of current) if(!row._almSupabaseId && !cloudIds.has(String(row.id))) merged.push(row);
    const key={weekly_reports:"weeklyReports",equipment:"equipment",manpower_records:"manpowerRecords",payments:"payments",variations:"variations"}[table];
@@ -168,7 +247,7 @@ async function hydrate(){
      variation.paymentStages=stages.map(st=>({...((localStages.get(String(st.legacy_stage_id)))||{}),
       _almSupabaseId:st.id,stageId:st.legacy_stage_id,invoiceValue:st.invoice_value,whtAmount:st.wht_amount,
       paymentReceived:st.payment_received,invoiceDate:st.invoice_date,receivedDate:st.received_date,
-      fileId:st.file_id,fileName:st.file_name,fileType:st.file_type}));
+      _almStoragePath:st.storage_path||null,fileId:st.file_id||(st.storage_path?st.id:null),fileName:st.file_name,fileType:st.file_type}));
      for(const st of localStages.values()) if(!st._almSupabaseId && !stages.some(x=>String(x.legacy_stage_id)===String(st.stageId))) variation.paymentStages.push(st);
     }
    }
@@ -176,72 +255,42 @@ async function hydrate(){
  }
  try{(window.saveBrowserCache||window.persist)?.();}catch(e){console.warn("Hydrated local backup failed",e);}
 }
-async function deleteCloudRow(projectId,table,legacyId){
- const ctx=projectContext(projectId);if(!ctx||!legacyId)return;
- const key=table==="equipment"?"legacy_equipment_id":"legacy_id";
- const rows=await ctx.repo.listProject(table,ctx.pid);
- const matches=rows.filter(r=>String(r[key])===String(legacyId));
- for(const row of matches) await ctx.repo.deleteProject(table,ctx.pid,row.id);
-}
-async function deleteCloudVariation(projectId,variation){
- const ctx=projectContext(projectId);if(!ctx||!variation?.id)return;
- const parents=await ctx.repo.listProject("variations",ctx.pid);
- const matches=parents.filter(r=>String(r.legacy_id)===String(variation.id));
- for(const parent of matches){
-  const stages=await ctx.repo.listVariationPaymentStages(ctx.pid,parent.id);
-  for(const stage of stages) await ctx.repo.deleteVariationPaymentStage(ctx.pid,parent.id,stage.id);
-  await ctx.repo.deleteProject("variations",ctx.pid,parent.id);
- }
-}
-async function deleteCloudStage(projectId,variationId,stageId){
- const ctx=projectContext(projectId);if(!ctx||!variationId||!stageId)return;
- const parents=await ctx.repo.listProject("variations",ctx.pid);
- const parent=parents.find(r=>String(r.legacy_id)===String(variationId));
- if(!parent)return;
- const stages=await ctx.repo.listVariationPaymentStages(ctx.pid,parent.id);
- for(const stage of stages.filter(r=>String(r.legacy_stage_id)===String(stageId)))
-  await ctx.repo.deleteVariationPaymentStage(ctx.pid,parent.id,stage.id);
-}
-function removedFromLocal(projectId,kind,id){
- const p=(window.projects||[]).find(x=>String(x.id)===String(projectId));if(!p)return false;
- const arrays={deleteEquipment:p.equipment,deleteWeeklyReport:p.weeklyReports,almDeleteManpower:p.manpowerRecords,deletePayment:p.payments,deleteVariation:p.variations};
- return !Array.isArray(arrays[kind])||!arrays[kind].some(r=>String(r.id)===String(id));
-}
-function stageRemovedFromLocal(projectId,variationId,stageId){
- const p=(window.projects||[]).find(x=>String(x.id)===String(projectId));if(!p)return false;
- const v=(p.variations||[]).find(x=>String(x.id)===String(variationId));if(!v)return true;
- return !(v.paymentStages||[]).some(x=>String(x.stageId)===String(stageId));
+function actionTable(name){
+ if(name.includes("Equipment"))return "equipment";
+ if(name.includes("Manpower"))return "manpower_records";
+ if(name.includes("WeeklyReport"))return "weekly_reports";
+ return name.includes("Variation")?"variations":"payments";
 }
 function wrap(name,projectArg=0){
  const original=window[name];if(typeof original!=="function"||original.__almCloudWrapped)return;
  const wrapped=function(...args){
   const pid=args[projectArg];
   const project=(window.projects||[]).find(p=>String(p.id)===String(pid));
-  let deleted=null;
-  if(project){
-   if(name==="deleteEquipment") deleted=project.equipment?.[args[1]];
-   if(name==="deleteWeeklyReport") deleted=project.weeklyReports?.[args[1]];
-   if(name==="almDeleteManpower") deleted=project.manpowerRecords?.[args[1]];
-   if(name==="deletePayment") deleted=project.payments?.[args[1]];
-   if(name==="deleteVariation") deleted=project.variations?.[args[1]];
-   if(name==="deleteVariationPaymentStage"){
-    const v=project.variations?.[args[1]],st=v?.paymentStages?.[args[2]];
-    if(v&&st) deleted={variationId:v.id,stageId:st.stageId};
-   }
-  }
+  if(!project)return original.apply(this,args);
+  const session=window.almSession,table=actionTable(name);
+  const rows=localArray(project,table);
+  const before=new Map(rows.map(row=>[row,JSON.stringify(row)]));
+  const stageBefore=table==="variations"?
+   new Map(rows.flatMap(v=>(v.paymentStages||[]).map(st=>[st,JSON.stringify(st)]))):null;
+  const deleting=/delete/i.test(name);
+  const parent=deleting?rows[args[1]]:null;
+  const stageDelete=name==="deleteVariationPaymentStage";
+  const deleted=stageDelete?parent?.paymentStages?.[args[2]]:parent;
   const finish=async value=>{
-   try{
-    if(deleted&&name==="deleteVariationPaymentStage"&&stageRemovedFromLocal(pid,deleted.variationId,deleted.stageId))
-     await deleteCloudStage(pid,deleted.variationId,deleted.stageId);
-    else if(deleted&&removedFromLocal(pid,name,deleted.id)){
-     if(name==="deleteVariation") await deleteCloudVariation(pid,deleted);
-     else await deleteCloudRow(pid,name==="deleteEquipment"?"equipment":name==="deleteWeeklyReport"?"weekly_reports":name==="deletePayment"?"payments":"manpower_records",deleted.id);
-    }
-   }catch(error){
-    console.error("ALM explicit cloud delete failed:",error);
-    window.dispatchEvent(new CustomEvent("alm:sync-error",{detail:{message:error?.message||String(error)}}));
+   const current=localArray(project,table);
+   if(deleting){
+    if(!deleted||(stageDelete?parent.paymentStages:current).includes(deleted))return value;
+    await queueSync(project,table,[],session,async ctx=>{
+     if(!deleted._almSupabaseId)return;
+     // The database cascades variation removal to its payment stages atomically.
+     if(stageDelete)await ctx.repo.deleteVariationPaymentStage(ctx.pid,parent._almSupabaseId,deleted._almSupabaseId);
+     else await ctx.repo.deleteProject(table,ctx.pid,deleted._almSupabaseId);
+    });
+   }else{
+    const changed=current.filter(row=>before.get(row)!==JSON.stringify(row));
+    const stages=stageBefore?changed.flatMap(v=>(v.paymentStages||[]).filter(st=>stageBefore.get(st)!==JSON.stringify(st))):null;
+    if(changed.length)await queueSync(project,table,changed,session,null,stages,before,stageBefore);
    }
-   if(pid!==undefined) await queueSync(pid);
    return value;
   };
   const result=original.apply(this,args);
@@ -257,8 +306,10 @@ function install(){
  installing=true;
  if(!installed.has(window)){
   installed.add(window);
+  window.almSaveFinancialPdf=savePdf;
+  window.almReadFinancialPdf=readPdf;
   [
-   ["saveWeeklyReport",1],["deleteWeeklyReport",0],["saveEquipment",1],["deleteEquipment",0],
+   ["saveWeeklyReport",1],["deleteWeeklyReport",0],["saveEquipment",1],["updateEquipment",1],["deleteEquipment",0],
    ["almAddManpowerDeployment",0],["almUpdateManpowerField",0],["almDeleteManpower",0],
    ["addPaymentRow",0],["updatePaymentField",0],["updatePaymentAmount",0],["deletePayment",0],
    ["addVariationRow",0],["updateVariationField",0],["updateVariationAmount",0],

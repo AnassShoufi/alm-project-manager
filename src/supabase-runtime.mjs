@@ -2,7 +2,7 @@
 import {createAlmAuth} from './supabase-auth-gateway.mjs';
 import {createAlmRepository} from './supabase-repository.mjs?v=classic-12';
 import {createAlmProjectAdapter} from './supabase-project-adapter.mjs';
-import {createAlmStorage} from './supabase-storage.mjs?v=classic-12';
+import {createAlmStorage} from './supabase-storage.mjs?v=classic-13';
 
 export function createAlmRuntime({createClient}={}){
  const auth=createAlmAuth({createClient});
