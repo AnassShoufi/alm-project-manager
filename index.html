@@ -8989,6 +8989,33 @@ div[style*="grid-template-columns"]{
 
 </style>
 
+<style id="alm-v2-presentation">
+/* ALM V2: presentation-only overrides; no data or role changes. */
+:root{--alm-v2-navy:#14253b;--alm-v2-gold:#e5b34d;--alm-v2-border:#dce4ed;--alm-v2-bg:#f3f6fa}
+body{background:var(--alm-v2-bg)}
+.sidebar{background:linear-gradient(165deg,#14253b,#203752);box-shadow:4px 0 18px #14253b12;overflow-y:auto}
+.sidebar .logo{letter-spacing:-.4px}
+.sidebar .menu button{border-radius:9px;line-height:1.4}
+.sidebar .menu button.active{background:#ffffff19;box-shadow:inset 3px 0 var(--alm-v2-gold);color:#fff}
+.topbar{border-bottom:1px solid var(--alm-v2-border);box-shadow:0 2px 8px #14253b08}
+.content .page-title h1{letter-spacing:-.7px;color:var(--alm-v2-navy)}
+.content .stat-card,.content .panel{border-color:var(--alm-v2-border);border-radius:14px;box-shadow:0 4px 16px #14253b08}
+.content .stat-card .number{font-variant-numeric:tabular-nums;letter-spacing:-.7px}
+.content .panel-header{gap:12px}
+.content .panel th{font-size:12px;letter-spacing:.25px;background:#f5f7fa;color:#43546a}
+.content .panel td{border-bottom-color:#e9eef4}
+.content .btn,.modal .btn{border-radius:9px}
+.content .progress-bar{height:8px}
+.content .progress-fill{background:linear-gradient(90deg,#1976b8,#3598c9)}
+.alm-dashboard-hero,.alm-projects-hero{border-radius:18px;box-shadow:0 8px 24px #14253b16}
+.project-details-modal{border-radius:16px}
+.project-details-menu{background:#f3f6fa}
+.project-menu-btn{border-radius:9px}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #1976b8;outline-offset:3px}
+@media(max-width:900px){.content .stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.content .panel{overflow-x:auto}.topbar .search{max-width:100%;min-width:0}}
+@media(max-width:480px){.content .stats{grid-template-columns:minmax(0,1fr)}.content .page-title{flex-wrap:wrap;gap:12px}}
+@media(prefers-reduced-motion:reduce){.sidebar button,.content button,.project-menu-btn{transition:none!important}}
+</style>
 </head>
 
 <body>
