@@ -1,0 +1,46 @@
+.v2,.v2 *{box-sizing:border-box}
+.v2{font:14px/1.45 "Segoe UI",Arial,sans-serif;color:#122642;max-width:1600px;margin:auto;--line:#e2e8f0}
+.v2 button,.v2 input,.v2 select{font:inherit;color:inherit;border:0;background:white;cursor:pointer;margin:0}
+.v2 button:focus-visible,.v2 select:focus-visible,.v2 input:focus-visible{outline:3px solid #4385cb;outline-offset:-3px}
+.v2 .v-banner{position:relative;isolation:isolate;overflow:hidden;padding:34px 36px;color:white;background:#10294a url(towers.svg) right center / auto 100% no-repeat;border-radius:18px}
+.v-banner img,.v-banner:after{position:absolute;right:0;top:0;width:58%;height:100%;object-fit:cover;z-index:-2}
+.v-banner:after{content:"";width:100%;z-index:-1;background:linear-gradient(90deg,#10294a 30%,rgba(16,41,74,.85) 45%,transparent 82%)}
+.v2 .v-banner h1{font-size:clamp(25px,2.4vw,40px);letter-spacing:-.9px;line-height:1.2;margin:12px 0 6px;color:white}
+.v-banner div{font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:1.7px;color:#ffd287}
+.v2 .v-banner p{font-size:14px;color:#d7e2ef;margin:0}
+.v-metrics,.v-grid{display:grid;gap:16px;margin:20px 0}
+.v-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}
+.v-grid{grid-template-columns:minmax(0,2.4fr) minmax(245px,1fr);align-items:start}
+.v2 .v-card,.v2 .v-box{border:1px solid var(--line);border-radius:16px;background:#fff;box-shadow:0 3px 8px #12264205;min-width:0}
+.v2 .v-card{display:flex;align-items:center;gap:14px;padding:20px;text-align:left;color:#52647a;font-size:13px;font-weight:500}
+.v-card i,.v2 .v-state{background:color-mix(in srgb,var(--ink) 10%,white);color:var(--ink)}
+.v-card i{display:grid;place-items:center;width:44px;height:44px;border-radius:13px;flex:none}
+.v-card svg{width:23px}
+.v-card b,.v-ring b{display:block;color:#112540;font-size:29px;line-height:1.15;font-weight:650;letter-spacing:-1px;margin-top:3px}
+.v2 button.v-card:hover,.v2 .v-card[aria-pressed=true]{border-color:var(--ink)}
+.v-box{padding:21px}
+.v-box header,.v-controls,.v2 .v-key{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.v2 h2{margin:0;color:#112540;font-size:18px;letter-spacing:-.4px}
+.v2 select,.v2 .v-controls input{border:1px solid #d8e0ea;border-radius:9px;font-size:13px;padding:9px;background:#fafbfd;min-width:0;width:auto}
+.v2 .v-controls input{flex:1;cursor:text;padding-left:12px}
+.v-controls{margin:16px 0 8px}
+.v2 .v-project{display:grid;align-items:center;width:100%;text-align:left;grid-template-columns:1.55fr 1fr .74fr 16px;gap:15px;padding:16px 4px;border-bottom:1px solid #edf0f5;overflow-wrap:anywhere}
+.v-project small,.v-ring,.v-key small{color:#63748b;font-size:12px;display:block;margin-top:4px}
+.v-project svg{width:16px;color:#627289}
+.v-meter{display:flex;align-items:center;gap:9px;font-size:12px;font-weight:bold;font-variant-numeric:tabular-nums}
+.v-meter span,.v-meter i{display:block;height:7px;border-radius:9px;background:#eaf0f5;flex:1}
+.v-meter i{background:var(--ink)}
+.v2 .v-state{font-size:12px;font-weight:600;text-transform:capitalize;justify-self:center;padding:4px 10px;border-radius:24px;color:color-mix(in srgb,var(--ink) 78%,black)}
+.v-ring{width:164px;aspect-ratio:1;border-radius:50%;padding:19px;margin:25px auto}
+.v-ring div{display:grid;place-content:center;background:white;border-radius:50%;height:100%;text-align:center}
+.v2 .v-key{width:100%;text-transform:capitalize;padding:11px 4px;border-top:1px solid var(--line)}
+.v-key span{margin-right:auto}
+.v-key small{margin:0;width:38px;text-align:right}
+.v-key:before{content:"";width:10px;height:10px;border-radius:50%;background:var(--ink)}
+.v2 .v-key:hover,.v2 .v-project:hover{background:#f4f8fc}
+body:has(.v2){background:#f3f6fa}
+body .sidebar{background:#0c203a;box-shadow:none}
+body .menu button.active{background:#203d60;border-left:3px solid #efb354}
+body .alm-project-summary-card,body .alm-project-card{border:1px solid #e2e8f0;box-shadow:0 3px 10px #13284208;border-radius:16px}
+@media(max-width:1150px){.v-grid{grid-template-columns:1fr}.v-metrics{grid-template-columns:repeat(2,1fr)}.v2 .v-card{padding:14px}.v-box{padding:16px}}
+@media(max-width:650px){.v2 .v-banner{padding:24px 16px}.v-banner:after{background:linear-gradient(90deg,#10294a 10%,#10294a85)}.v-banner div{font-size:10px;letter-spacing:1px}.v-metrics{gap:8px}.v2 .v-card{gap:7px;font-size:12px;padding:12px 9px}.v-card i{width:30px;height:32px}.v-card svg{width:18px}.v2 .v-project{grid-template-columns:minmax(0,1fr) auto 14px;gap:8px}.v-meter{grid-row:2;grid-column:1/4}.v-controls{flex-wrap:wrap}.v2 .v-controls input{flex-basis:100%}.v2 h2{font-size:16px}.v2 select{max-width:55%}}
