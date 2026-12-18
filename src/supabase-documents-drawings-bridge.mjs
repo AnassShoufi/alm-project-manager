@@ -145,7 +145,7 @@ async function hydrate() {
         if (downloaded?.file) await saveLocalFile(String(row.fileId), downloaded.file);
       }
       const seen = new Set(cloud.map(r => String(r.id)));
-      for (const row of current) if (!seen.has(String(row.id))) cloud.push(row);
+      for (const row of current) if (!row._almSupabaseId && !seen.has(String(row.id))) cloud.push(row);
       project[key] = cloud;
     }
   }
