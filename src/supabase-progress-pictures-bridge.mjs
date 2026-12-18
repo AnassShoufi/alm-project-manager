@@ -40,7 +40,7 @@ function wrap(name, remove) {
     } catch (error) { notify(error); }
     return result;
   };
-  wrapped.add(original);
+  wrapped.add(replacement);
   window[name] = replacement;
 }
 async function hydrate() {
