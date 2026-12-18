@@ -45,12 +45,12 @@ export function createAlmStorage({client,getProfile,bucket='alm-files'}={}){
   }
   return {path,data,alreadyExists:false};
  }
- async function downloadProjectFile({projectId,module,recordId,fileName}={}){
-  allowed(profile(),module,'view');const path=projectPath(projectId,module,recordId,fileName);
+ async function downloadProjectFile({projectId,module,recordId,attachmentId=null,fileName}={}){
+  allowed(profile(),module,'view');const path=projectPath(projectId,module,recordId,fileName,attachmentId);
   const {data,error}=await store.download(path);if(error)throw error;return {path,file:data};
  }
- async function removeProjectFile({projectId,module,recordId,fileName}={}){
-  allowed(profile(),module,'delete');const path=projectPath(projectId,module,recordId,fileName);
+ async function removeProjectFile({projectId,module,recordId,attachmentId=null,fileName}={}){
+  allowed(profile(),module,'delete');const path=projectPath(projectId,module,recordId,fileName,attachmentId);
   return resultOrThrow(await store.remove([path]));
  }
  async function uploadTenderFile({tenderId,folderId,file,contentType,upsert=false}={}){

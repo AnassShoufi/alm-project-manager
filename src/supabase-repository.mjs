@@ -85,6 +85,30 @@ export function createAlmRepository({client,getProfile}={}){
   if(!payload||typeof payload!=='object'||Array.isArray(payload)||'id'in payload||'work_item_id'in payload)throw new Error('Stage payload must not override identity or parent.');
   return unwrap(await client.from('subcontractor_progress_stages').insert({...payload,work_item_id:workItemId}).select('*').single());
  }
+ async function updateSubcontractorWorkItem(projectId,subcontractorId,itemId,patch){
+  const pid=requireProjectId(projectId);assertAllowed(profile(),'subcontractors','edit');await verifyParent('subcontractors',subcontractorId,pid);
+  if(!itemId||!patch||typeof patch!=='object'||Array.isArray(patch)||'id'in patch||'subcontractor_id'in patch)throw new Error('Valid work-item UUID and immutable patch are required.');
+  return unwrap(await client.from('subcontractor_work_items').update(patch).eq('id',itemId).eq('subcontractor_id',subcontractorId).select('*').single());
+ }
+ async function deleteSubcontractorWorkItem(projectId,subcontractorId,itemId){
+  const pid=requireProjectId(projectId);assertAllowed(profile(),'subcontractors','delete');await verifyParent('subcontractors',subcontractorId,pid);
+  if(!itemId)throw new Error('Work-item UUID is required.');
+  return unwrap(await client.from('subcontractor_work_items').delete().eq('id',itemId).eq('subcontractor_id',subcontractorId).select('id').single());
+ }
+ async function updateSubcontractorStage(projectId,workItemId,stageId,patch){
+  const pid=requireProjectId(projectId);assertAllowed(profile(),'subcontractors','edit');
+  if(!workItemId||!stageId||!patch||typeof patch!=='object'||Array.isArray(patch)||'id'in patch||'work_item_id'in patch)throw new Error('Valid stage UUID and immutable patch are required.');
+  const wi=unwrap(await client.from('subcontractor_work_items').select('id,subcontractor_id').eq('id',workItemId).maybeSingle());
+  if(!wi)throw new Error('Work item not found.');await verifyParent('subcontractors',wi.subcontractor_id,pid);
+  return unwrap(await client.from('subcontractor_progress_stages').update(patch).eq('id',stageId).eq('work_item_id',workItemId).select('*').single());
+ }
+ async function deleteSubcontractorStage(projectId,workItemId,stageId){
+  const pid=requireProjectId(projectId);assertAllowed(profile(),'subcontractors','delete');
+  const wi=unwrap(await client.from('subcontractor_work_items').select('id,subcontractor_id').eq('id',workItemId).maybeSingle());
+  if(!wi)throw new Error('Work item not found.');await verifyParent('subcontractors',wi.subcontractor_id,pid);
+  if(!stageId)throw new Error('Stage UUID is required.');
+  return unwrap(await client.from('subcontractor_progress_stages').delete().eq('id',stageId).eq('work_item_id',workItemId).select('id').single());
+ }
  async function listVariationPaymentStages(projectId,variationId){
   const pid=requireProjectId(projectId);assertAllowed(profile(),'variations','view');await verifyParent('variations',variationId,pid);
   return unwrap(await client.from('variation_payment_stages').select('*').eq('variation_id',variationId).order('created_at',{ascending:true}));
@@ -135,5 +159,5 @@ export function createAlmRepository({client,getProfile}={}){
   if(!payload||typeof payload!=='object'||Array.isArray(payload))throw new Error('Tender record object is required.');
   return unwrap(await client.from('tenders').insert(payload).select('*').single());
  }
- return Object.freeze({listProjects,createProject,updateProjectMaster,deleteProjectMaster,listProject,insertProject,updateProject,deleteProject,listSubcontractorWorkItems,createSubcontractorWorkItem,listSubcontractorStages,createSubcontractorStage,listVariationPaymentStages,createVariationPaymentStage,updateVariationPaymentStage,deleteVariationPaymentStage,listTenders,createTender,enabledProjectTables:Object.keys(PROJECT_TABLES),enabledTenderTables:[...TENDER_TABLES]});
+ return Object.freeze({listProjects,createProject,updateProjectMaster,deleteProjectMaster,listProject,insertProject,updateProject,deleteProject,listSubcontractorWorkItems,createSubcontractorWorkItem,updateSubcontractorWorkItem,deleteSubcontractorWorkItem,listSubcontractorStages,createSubcontractorStage,updateSubcontractorStage,deleteSubcontractorStage,listVariationPaymentStages,createVariationPaymentStage,updateVariationPaymentStage,deleteVariationPaymentStage,listTenders,createTender,enabledProjectTables:Object.keys(PROJECT_TABLES),enabledTenderTables:[...TENDER_TABLES]});
 }

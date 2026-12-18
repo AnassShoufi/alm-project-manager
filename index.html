@@ -9499,7 +9499,9 @@ function persist(){
 ========================= */
 
 function almIsProjectManager(){
-    return window.almSession?.profile?.role === "project_manager";
+    const role = String(window.almSession?.profile?.role || "")
+        .trim().toLowerCase().replace(/[\s-]+/g, "_");
+    return role === "project_manager" || role === "projectmanager";
 }
 function almApplyRoleUi(){
     const isPM = almIsProjectManager();
@@ -9507,9 +9509,9 @@ function almApplyRoleUi(){
     const settings = document.getElementById("settingsNavButton");
     const tenders = document.getElementById("tendersNavButton");
     const search = document.getElementById("globalSearchInput");
-    if(tasks) tasks.style.display = isPM ? "none" : "";
-    if(settings) settings.style.display = isPM ? "none" : "";
-    if(tenders) tenders.style.display = almCanAccessTenders() ? "" : "none";
+    if(tasks) tasks.style.setProperty("display", isPM ? "none" : "", "important");
+    if(settings) settings.style.setProperty("display", isPM ? "none" : "", "important");
+    if(tenders) tenders.style.setProperty("display", almCanAccessTenders() ? "" : "none", "important");
     if(search) search.placeholder = isPM ? "Search assigned projects and project records..." : "Search projects, tasks, documents...";
 }
 function renderProjectManagerDashboard(){
@@ -69541,7 +69543,11 @@ try{
   import('https://esm.sh/@supabase/supabase-js@2'),
   import('./src/supabase-runtime.mjs'),
   import('./src/supabase-documents-drawings-bridge.mjs'),
+  import('./src/supabase-todos-subcontractors-bridge.mjs'),
+  import('./src/supabase-boq-reports-bridge.mjs'),
   import('./src/supabase-operational-modules-bridge.mjs'),
+  import('./src/supabase-progress-pictures-bridge.mjs'),
+  import('./src/supabase-sync-notifications.mjs'),
   import('./src/alm-user-management.mjs')
  ]);
  runtime=createAlmRuntime({createClient});

@@ -100,6 +100,7 @@ async function syncRows(ctx,table,rows){
    }
    row._almSupabaseId=existing.id;
   }else{
+   if(row._almSupabaseId) continue;
    const saved=await ctx.repo.insertProject(table,ctx.pid,payload);
    row._almSupabaseId=saved.id;
   }
@@ -122,7 +123,7 @@ async function syncStages(ctx,variation){
    file_id:clean(st.fileId),file_name:clean(st.fileName),file_type:clean(st.fileType)};
   const old=stageKey.get(id);
   if(old) await ctx.repo.updateVariationPaymentStage(ctx.pid,dbParent.id,old.id,payload);
-  else await ctx.repo.createVariationPaymentStage(ctx.pid,dbParent.id,payload);
+  else if(!st._almSupabaseId) st._almSupabaseId=(await ctx.repo.createVariationPaymentStage(ctx.pid,dbParent.id,payload)).id;
  }
  // Intentionally preserve cloud stages missing from the local snapshot; explicit deletion is handled separately.
 }
@@ -137,6 +138,7 @@ function queueSync(projectId){
    if(table==="variations") for(const variation of rows) await syncStages(ctx,variation);
   }
   try{window.persist?.();}catch(e){console.warn("Local backup after cloud sync failed",e);}
+  window.dispatchEvent(new CustomEvent("alm:sync-success",{detail:{projectId:String(projectId),source:"operational-modules"}}));
  }).catch(error=>{
   console.error("ALM operational cloud sync failed:",error);
   window.dispatchEvent(new CustomEvent("alm:sync-error",{detail:{message:error?.message||String(error)}}));
@@ -154,7 +156,7 @@ async function hydrate(){
    const localById=new Map(current.map(r=>[String(r.id),r]));
    const merged=dbRows.map(db=>({...((localById.get(String(db.legacy_id??db.legacy_equipment_id)))||{}),...mapFromDb(table,db)}));
    const cloudIds=new Set(dbRows.map(db=>String(db.legacy_id??db.legacy_equipment_id)));
-   for(const row of current) if(!cloudIds.has(String(row.id))) merged.push(row);
+   for(const row of current) if(!row._almSupabaseId && !cloudIds.has(String(row.id))) merged.push(row);
    const key={weekly_reports:"weeklyReports",equipment:"equipment",manpower_records:"manpowerRecords",payments:"payments",variations:"variations"}[table];
    project[key]=merged;
    if(table==="variations"){
@@ -164,10 +166,10 @@ async function hydrate(){
      const stages=await ctx.repo.listVariationPaymentStages(ctx.pid,parent.id);
      const localStages=new Map((variation.paymentStages||[]).map(x=>[String(x.stageId),x]));
      variation.paymentStages=stages.map(st=>({...((localStages.get(String(st.legacy_stage_id)))||{}),
-      stageId:st.legacy_stage_id,invoiceValue:st.invoice_value,whtAmount:st.wht_amount,
+      _almSupabaseId:st.id,stageId:st.legacy_stage_id,invoiceValue:st.invoice_value,whtAmount:st.wht_amount,
       paymentReceived:st.payment_received,invoiceDate:st.invoice_date,receivedDate:st.received_date,
       fileId:st.file_id,fileName:st.file_name,fileType:st.file_type}));
-     for(const st of localStages.values()) if(!stages.some(x=>String(x.legacy_stage_id)===String(st.stageId))) variation.paymentStages.push(st);
+     for(const st of localStages.values()) if(!st._almSupabaseId && !stages.some(x=>String(x.legacy_stage_id)===String(st.stageId))) variation.paymentStages.push(st);
     }
    }
   }
@@ -202,7 +204,7 @@ async function deleteCloudStage(projectId,variationId,stageId){
 }
 function removedFromLocal(projectId,kind,id){
  const p=(window.projects||[]).find(x=>String(x.id)===String(projectId));if(!p)return false;
- const arrays={almDeleteManpower:p.manpowerRecords,deletePayment:p.payments,deleteVariation:p.variations};
+ const arrays={deleteEquipment:p.equipment,deleteWeeklyReport:p.weeklyReports,almDeleteManpower:p.manpowerRecords,deletePayment:p.payments,deleteVariation:p.variations};
  return !Array.isArray(arrays[kind])||!arrays[kind].some(r=>String(r.id)===String(id));
 }
 function stageRemovedFromLocal(projectId,variationId,stageId){
@@ -217,6 +219,8 @@ function wrap(name,projectArg=0){
   const project=(window.projects||[]).find(p=>String(p.id)===String(pid));
   let deleted=null;
   if(project){
+   if(name==="deleteEquipment") deleted=project.equipment?.[args[1]];
+   if(name==="deleteWeeklyReport") deleted=project.weeklyReports?.[args[1]];
    if(name==="almDeleteManpower") deleted=project.manpowerRecords?.[args[1]];
    if(name==="deletePayment") deleted=project.payments?.[args[1]];
    if(name==="deleteVariation") deleted=project.variations?.[args[1]];
@@ -231,7 +235,7 @@ function wrap(name,projectArg=0){
      await deleteCloudStage(pid,deleted.variationId,deleted.stageId);
     else if(deleted&&removedFromLocal(pid,name,deleted.id)){
      if(name==="deleteVariation") await deleteCloudVariation(pid,deleted);
-     else await deleteCloudRow(pid,name==="deletePayment"?"payments":"manpower_records",deleted.id);
+     else await deleteCloudRow(pid,name==="deleteEquipment"?"equipment":name==="deleteWeeklyReport"?"weekly_reports":name==="deletePayment"?"payments":"manpower_records",deleted.id);
     }
    }catch(error){
     console.error("ALM explicit cloud delete failed:",error);
@@ -254,7 +258,7 @@ function install(){
  if(!installed.has(window)){
   installed.add(window);
   [
-   ["saveWeeklyReport",1],["saveEquipment",1],
+   ["saveWeeklyReport",1],["deleteWeeklyReport",0],["saveEquipment",1],["deleteEquipment",0],
    ["almAddManpowerDeployment",0],["almUpdateManpowerField",0],["almDeleteManpower",0],
    ["addPaymentRow",0],["updatePaymentField",0],["updatePaymentAmount",0],["deletePayment",0],
    ["addVariationRow",0],["updateVariationField",0],["updateVariationAmount",0],
@@ -263,7 +267,10 @@ function install(){
   ].forEach(([name,index])=>wrap(name,index));
  }
  hydrate().then(()=>{ for(const p of window.projects||[]) if(p._supabaseId) queueSync(p.id); })
-  .catch(error=>console.error("ALM operational module hydration failed:",error))
+  .catch(error=>{
+   console.error("ALM operational module hydration failed:",error);
+   window.dispatchEvent(new CustomEvent("alm:sync-error",{detail:{message:"Could not load project data from Supabase: "+(error?.message||String(error))}}));
+  })
   .finally(()=>{installing=false;});
 }
 window.addEventListener("alm:authenticated",install);
