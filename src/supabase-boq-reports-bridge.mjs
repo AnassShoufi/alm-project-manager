@@ -38,7 +38,7 @@ async function syncFolders(ctx,key,table){
   const payload=folderToDb(row),old=byId.get(String(row.id));
   if(old){const patch={};for(const [k,v] of Object.entries(payload))if(!same(v,old[k]))patch[k]=v;
    if(Object.keys(patch).length)await ctx.repo.updateProject(table,ctx.pid,old.id,patch);row._almSupabaseId=old.id;
-  }else{const saved=await ctx.repo.insertProject(table,ctx.pid,payload);row._almSupabaseId=saved.id;}
+  }else if(!row._almSupabaseId){const saved=await ctx.repo.insertProject(table,ctx.pid,payload);row._almSupabaseId=saved.id;}
  }
 }
 async function dataUrlFile(dataUrl,name,type){
@@ -55,7 +55,7 @@ async function syncBOQs(ctx){
   let saved;
   if(old){const patch={};for(const [k,v] of Object.entries(payload))if(!same(v,old[k]))patch[k]=v;
    if(Object.keys(patch).length)await ctx.repo.updateProject('boq_files',ctx.pid,old.id,patch);saved=old;
-  }else saved=await ctx.repo.insertProject('boq_files',ctx.pid,payload);
+  }else if(row._almSupabaseId) continue; else saved=await ctx.repo.insertProject('boq_files',ctx.pid,payload);
   row._almSupabaseId=saved.id;
   if(row.fileData){
    const file=await dataUrlFile(row.fileData,row.fileName,row.fileType);
@@ -98,7 +98,7 @@ async function syncReports(ctx){
   let saved;
   if(old){const patch={};for(const [k,v] of Object.entries(payload))if(!same(v,old[k]))patch[k]=v;
    if(Object.keys(patch).length)await ctx.repo.updateProject('report_files',ctx.pid,old.id,patch);saved=old;
-  }else saved=await ctx.repo.insertProject('report_files',ctx.pid,payload);
+  }else if(row._almSupabaseId) continue; else saved=await ctx.repo.insertProject('report_files',ctx.pid,payload);
   row._almSupabaseId=saved.id;
   const file=await getReportBlob(row);
   const fingerprint=await reportFileFingerprint(file);
@@ -139,7 +139,7 @@ async function hydrate(){
     const byId=new Map(local.map(r=>[String(r.id),r]));
     const merged=remote.map(r=>({...byId.get(String(r.id)),id:String(r.id),name:r.name,parentId:r.parent_id??null,_almSupabaseId:r.id,_almSupabaseSynced:true}));
     const ids=new Set(remote.map(r=>String(r.id)));
-    for(const row of local)if(String(row.id)==='root'||!ids.has(String(row.id)))merged.push(row);
+    for(const row of local)if(String(row.id)==='root'||!row._almSupabaseId && !ids.has(String(row.id)))merged.push(row);
     p[key]=merged;
    }
    const boqLocal=Array.isArray(p.boqs)?p.boqs:[],boqRemote=await ctx.repo.listProject('boq_files',ctx.pid);
@@ -147,7 +147,7 @@ async function hydrate(){
    const mergedBoq=boqRemote.map(r=>({...boqById.get(String(r.id)),id:String(r.id),folderId:r.folder_id??null,
     fileName:r.file_name,fileType:r.file_type||'',uploadedBy:r.uploaded_by||'',date:r.uploaded_date||'',
     fileData:boqById.get(String(r.id))?.fileData||r.legacy_file_data||null,_almSupabaseId:r.id,_almSupabaseStoragePath:r.storage_path||null}));
-   const bIds=new Set(boqRemote.map(r=>String(r.id)));for(const row of boqLocal)if(!bIds.has(String(row.id)))mergedBoq.push(row);p.boqs=mergedBoq;
+   const bIds=new Set(boqRemote.map(r=>String(r.id)));for(const row of boqLocal)if(!row._almSupabaseId && !bIds.has(String(row.id)))mergedBoq.push(row);p.boqs=mergedBoq;
    const reportLocal=Array.isArray(p.reports)?p.reports:[],reportRemote=await ctx.repo.listProject('report_files',ctx.pid);
    const localById=new Map();for(const row of reportLocal){localById.set(String(row.id),row);if(row.fileId)localById.set(String(row.fileId),row);}
    const mergedReports=[];
@@ -165,7 +165,7 @@ async function hydrate(){
     mergedReports.push(row);
    }
    const reportIds=new Set(reportRemote.map(r=>String(r.legacy_id)));
-   for(const row of reportLocal)if(!reportIds.has(String(row.id)))mergedReports.push(row);
+   for(const row of reportLocal)if(!row._almSupabaseId && !reportIds.has(String(row.id)))mergedReports.push(row);
    p.reports=mergedReports;
   }
  }finally{suppress=false;}
