@@ -47,15 +47,32 @@ export function createAlmStorage({client,getProfile,bucket='alm-files'}={}){
  }
  function existingPath(projectId,module,recordId,fileName,attachmentId,storagePath){
   if(storagePath==null)return projectPath(projectId,module,recordId,fileName,attachmentId);
-  if(!['documents','drawings'].includes(module))throw new Error('Unsupported stored path module.');
+  if(!['documents','drawings','weekly_reports','boq'].includes(module))throw new Error('Unsupported stored path module.');
   const prefix='projects/'+safeSegment(projectId,'project UUID')+'/'+module+'/'+safeSegment(recordId,'record ID')+'/';
   const parts=String(storagePath).slice(prefix.length).split('/');
   if(!String(storagePath).startsWith(prefix)||parts.length>2||parts.some(s=>!s||s==='.'||s==='..'||!/^[a-zA-Z0-9._-]+$/.test(s)))
    throw new Error('Invalid stored attachment path for this project and record.');
   return storagePath;
  }
- async function downloadProjectFile({projectId,module,recordId,attachmentId=null,fileName,storagePath}={}){
-  allowed(profile(),module,'view');const path=existingPath(projectId,module,recordId,fileName,attachmentId,storagePath);
+ function readPath(args){
+  const {projectId,module,recordId,fileName,attachmentId,storagePath,projectName,folderId}=args;
+  const legacyModule=module==='weekly_reports'?'Reports':module==='boq'?'BOQ':null;
+  if(legacyModule && storagePath && !storagePath.startsWith('projects/')){
+   safeSegment(projectId,'project UUID');
+   safeSegment(recordId,'record UUID');
+   const parts=storagePath.split('/');
+   if(parts.length!==4 || !projectName || parts[0]!==projectName || parts[1]!==legacyModule ||
+      parts[2]!==String(folderId??'root') || !fileName ||
+      !(parts[3]===fileName || parts[3].replace(/^\d+_/,'')===fileName) ||
+      parts.some(s=>!s || s==='.' || s==='..' || /[\\%?#\x00-\x1f]/.test(s)))
+     throw new Error('Invalid legacy file reference.');
+   return storagePath;
+  }
+  return existingPath(projectId,module,recordId,fileName,attachmentId,storagePath);
+ }
+ async function downloadProjectFile(args={}){
+  const {module}=args;
+  allowed(profile(),module,'view');const path=readPath(args);
   const {data,error}=await store.download(path);if(error)throw error;return {path,file:data};
  }
  async function removeProjectFile({projectId,module,recordId,attachmentId=null,fileName,storagePath}={}){
