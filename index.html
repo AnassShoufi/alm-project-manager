@@ -69522,13 +69522,13 @@ let runtime;
 try{
  const [{createClient},{createAlmRuntime}]=await Promise.all([
   import('https://esm.sh/@supabase/supabase-js@2'),
-  import('./src/supabase-runtime.mjs'),
-  import('./src/supabase-documents-drawings-bridge.mjs'),
-  import('./src/supabase-todos-subcontractors-bridge.mjs'),
-  import('./src/supabase-boq-reports-bridge.mjs'),
-  import('./src/supabase-operational-modules-bridge.mjs'),
-  import('./src/supabase-progress-pictures-bridge.mjs'),
-  import('./src/supabase-sync-notifications.mjs'),
+  import('./src/supabase-runtime.mjs?v=20261218-10'),
+  import('./src/supabase-documents-drawings-bridge.mjs?v=20261218-10'),
+  import('./src/supabase-todos-subcontractors-bridge.mjs?v=20261218-10'),
+  import('./src/supabase-boq-reports-bridge.mjs?v=20261218-10'),
+  import('./src/supabase-operational-modules-bridge.mjs?v=20261218-10'),
+  import('./src/supabase-progress-pictures-bridge.mjs?v=20261218-10'),
+  import('./src/supabase-sync-notifications.mjs?v=20261218-10'),
   import('./src/alm-user-management.mjs')
  ]);
  runtime=createAlmRuntime({createClient});

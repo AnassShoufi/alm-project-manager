@@ -32,3 +32,17 @@ test('resolve both stored layouts and reject paths outside the selected record',
   }
  }
 });
+
+test('legacy report and BOQ downloads preserve the original object key and validate its scope',async()=>{
+ const m=mockStorage(),s=createAlmStorage({client:m.client,getProfile:()=>wael});
+ for(const [module,folder] of [['weekly_reports','Reports'],['boq','BOQ']]){
+  const storagePath='Project A/'+folder+'/root/01_File (1).pdf';
+  const args={projectId:'p',projectName:'Project A',recordId:'r',folderId:null,module,storagePath,fileName:'File (1).pdf'};
+  await s.downloadProjectFile(args);
+  assert.equal(m.calls.at(-1)[1],storagePath);
+  for(const override of [{projectName:'Other'},{folderId:'private'},{fileName:'other.pdf'},{storagePath:'Project A/'+folder+'/root/../file.pdf'}]){
+   await assert.rejects(s.downloadProjectFile({...args,...override}));
+  }
+  await assert.rejects(s.removeProjectFile(args));
+ }
+});

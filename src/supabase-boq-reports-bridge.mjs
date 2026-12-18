@@ -159,8 +159,12 @@ async function hydrate(){
      _almSupabaseId:r.id,_almSupabaseStoragePath:r.storage_path||null};
     if(r.storage_path&&row.fileId&&typeof window.getReportFile==='function'&&!await window.getReportFile(row.fileId)){
      const dl=await ctx.storage.downloadProjectFile({projectId:ctx.pid,module:'weekly_reports',recordId:r.id,
-      attachmentId:row.fileId,fileName:r.file_name});
-     if(typeof window.saveReportFile==='function')await window.saveReportFile(row.fileId,dl.file);
+      storagePath:r.storage_path,projectName:p.name,folderId:r.folder_id,attachmentId:row.fileId,fileName:r.file_name});
+     if(typeof window.saveReportFile==='function'){
+      await window.saveReportFile(row.fileId,dl.file);
+      row._almSupabaseFileFingerprint=await reportFileFingerprint(dl.file);
+      pendingReportFiles.delete(String(row.fileId));
+     }
     }
     mergedReports.push(row);
    }
@@ -250,10 +254,11 @@ function wrapViewBOQ(){
    if(ctx){
     const db=(await ctx.repo.listProject('boq_files',ctx.pid)).find(x=>String(x.id)===String(row.id));
     if(db?.storage_path){
-     const dl=await ctx.storage.downloadProjectFile({projectId:ctx.pid,module:'boq',recordId:db.id,fileName:row.fileName});
+     const dl=await ctx.storage.downloadProjectFile({projectId:ctx.pid,module:'boq',recordId:db.id,storagePath:db.storage_path,projectName:p.name,folderId:db.folder_id,fileName:db.file_name});
      const blob=dl.file;
      row.fileData=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);reader.readAsDataURL(blob);});
      row._almSupabaseStoragePath=db.storage_path;
+     row._almSupabaseFileFingerprint=await boqFileFingerprint(row.fileData);
     }
    }
   }
