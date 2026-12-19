@@ -1,3 +1,4 @@
+import {commitUpload} from './attachment-commit.mjs';
 // Cloud persistence for BOQ and Reports metadata, folders, and file attachments.
 const installed=new WeakSet();
 const pendingReportFiles=new Map();
@@ -36,7 +37,7 @@ async function syncFolders(ctx,key,table){
  const byId=new Map(remote.map(r=>[String(r.id),r]));
  for(const row of rows){
   const payload=folderToDb(row),old=byId.get(String(row.id));
-  if(old){const patch={};for(const [k,v] of Object.entries(payload))if(!same(v,old[k]))patch[k]=v;
+  if(old){const patch={};for(const [k,v] of Object.entries(payload))if(k!=="id"&&!same(v,old[k]))patch[k]=v;
    if(Object.keys(patch).length)await ctx.repo.updateProject(table,ctx.pid,old.id,patch);row._almSupabaseId=old.id;
   }else if(!row._almSupabaseId){const saved=await ctx.repo.insertProject(table,ctx.pid,payload);row._almSupabaseId=saved.id;}
  }
@@ -66,9 +67,10 @@ async function syncBOQs(ctx){
    if(fileChanged){
     const oldStoragePath=saved.storage_path||null,oldFileName=saved.file_name||null;
     const up=await ctx.storage.uploadProjectFile({projectId:ctx.pid,module:'boq',recordId:saved.id,file,versioned:true});
-    await ctx.repo.updateProject('boq_files',ctx.pid,saved.id,{
+    await commitUpload(ctx.storage,{projectId:ctx.pid,module:'boq',recordId:saved.id},up.path,()=>
+     ctx.repo.updateProject('boq_files',ctx.pid,saved.id,{
      storage_path:up.path,file_name:file.name,file_type:file.type||'application/octet-stream'
-    });
+    }));
     row._almSupabaseStoragePath=up.path;
     row._almSupabaseFileFingerprint=fingerprint;
     if(oldStoragePath&&oldFileName&&oldStoragePath!==up.path){
@@ -106,8 +108,9 @@ async function syncReports(ctx){
     String(row._almSupabaseFileFingerprint||'')!==String(fingerprint||''))){
    const uploaded=await ctx.storage.uploadProjectFile({projectId:ctx.pid,module:'weekly_reports',recordId:saved.id,
     attachmentId:row.fileId||null,file,versioned:true});
-   await ctx.repo.updateProject('report_files',ctx.pid,saved.id,{storage_path:uploaded.path,legacy_file_id:row.fileId,file_name:file.name,
-    file_type:file.type||'application/octet-stream'});
+   await commitUpload(ctx.storage,{projectId:ctx.pid,module:'weekly_reports',recordId:saved.id},uploaded.path,()=>
+     ctx.repo.updateProject('report_files',ctx.pid,saved.id,{storage_path:uploaded.path,legacy_file_id:row.fileId,file_name:file.name,
+    file_type:file.type||'application/octet-stream'}));
    row._almSupabaseStoragePath=uploaded.path;row._almSupabaseFileFingerprint=fingerprint;(window.saveBrowserCache||window.persist)?.();pendingReportFiles.delete(String(row.fileId));
    if(old?.storage_path&&old.storage_path!==uploaded.path){
     try{await ctx.storage.removeProjectFile({projectId:ctx.pid,module:'weekly_reports',recordId:saved.id,

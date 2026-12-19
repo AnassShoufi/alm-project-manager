@@ -34,10 +34,21 @@ export function createAlmRepository({client,getProfile}={}){
  // an edit onto a newer row. Only a successful write advances its version.
  const versions=new Map();
  const rowKey=(table,id)=>JSON.stringify([table,String(id)]);
+ // These tables lack updated_at. Match the original editable columns in the
+ // UPDATE/DELETE statement itself, including null folder and attachment paths.
+ const folderFields=['name','parent_id','created_at'];
+ const fileFields=['file_name','file_type','folder_id','storage_path','uploaded_by','uploaded_date','created_at'];
+ const compareFields=new Map([
+  ...['document_folders','drawing_folders','boq_folders','report_folders'].map(name=>[name,folderFields]),
+  ['boq_files',fileFields],['report_files',[...fileFields,'title','legacy_file_id','legacy_id']]
+ ]);
  function remember(table,row,advance=false){
-  if(row?.id!=null && row.updated_at){
-   const key=rowKey(table,row.id);
-   if(advance || !versions.has(key))versions.set(key,row.updated_at);
+  if(row?.id==null)return row;
+  const key=rowKey(table,row.id);
+  if(!advance&&versions.has(key))return row;
+  const fields=row.updated_at?['updated_at']:compareFields.get(table);
+  if(fields?.every(field=>row[field]!==undefined)){
+   versions.set(key,fields.map(field=>[field,row[field]]));
   }
   return row;
  }
@@ -73,10 +84,15 @@ export function createAlmRepository({client,getProfile}={}){
  async function change(table,id,query,remove=false){
   online();
   const key=rowKey(table,id),stamp=versions.get(key);
-  if(stamp)query=query.eq('updated_at',stamp);
+  if(!stamp&&compareFields.has(table))throw Error('Load this record before changing it. Refresh and retry.');
+  for(const [field,value] of stamp||[]){
+   query=value===null?query.is(field,null):query.eq(field,value);
+  }
   const response=await query.select(remove?'id':'*').single();
   if(stamp && (response.error?.code==='PGRST116' || (!response.data && !response.error))){
-   throw Error('This record changed or is no longer accessible. Your change was not applied. Copy your edits and refresh before retrying.');
+   const error=Error('This record changed or is no longer accessible. Your change was not applied. Copy your edits and refresh before retrying.');
+   if(response.error?.code==='PGRST116')error.code='ALM_WRITE_CONFLICT';
+   throw error;
   }
   const row=unwrap(response);
   if(remove)versions.delete(key);

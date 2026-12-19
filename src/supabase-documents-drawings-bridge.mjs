@@ -1,3 +1,4 @@
+import {commitUpload} from './attachment-commit.mjs';
 // Supabase bridge for project Documents and Drawings.
 // Keep local IDs stable across the UI and cloud metadata: these tables use text IDs,
 // so folder_id / parent_id remain valid foreign keys on every device.
@@ -71,10 +72,11 @@ async function syncFile(project, table, row, file) {
     projectId, module, recordId: String(row.id), attachmentId: row.fileId || null, file, versioned: true
   });
   // Commit the new object reference before removing the previous attachment.
-  await repo.updateProject(table, projectId, row._almSupabaseId, {
+  await commitUpload(storage,{projectId,module,recordId:String(row.id)},uploaded.path,()=>
+   repo.updateProject(table, projectId, row._almSupabaseId, {
     storage_path: uploaded.path, file_name: file.name, file_type: file.type || 'application/octet-stream',
     legacy_file_id: row.fileId == null ? String(row.id) : String(row.fileId)
-  });
+  }));
   row._almSupabaseStoragePath = uploaded.path;
   (window.saveBrowserCache||window.persist)?.();
   if (previous?.storage_path && previous.storage_path !== uploaded.path) {
@@ -92,7 +94,9 @@ async function syncEdit(project, table, row, map) {
   if (!row || !row._almSupabaseSynced) return;
   const { repo, projectId } = getCloudContext(project);
   if (!row._almSupabaseId) throw new Error('The cloud record ID is missing; refusing to update by local ID.');
-  await repo.updateProject(table, projectId, row._almSupabaseId, map(row));
+  const {id, ...changes}=map(row);
+  if(String(id)!==String(row._almSupabaseId))throw Error('Record identity changed. Refresh before editing.');
+  await repo.updateProject(table,projectId,row._almSupabaseId,changes);
 }
 function wrap(name, handler) {
   const original = window[name];

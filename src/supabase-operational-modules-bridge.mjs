@@ -1,3 +1,4 @@
+import {commitUpload} from './attachment-commit.mjs';
 // ALM operational modules bridge. Local UI remains the editing surface; Supabase is synchronized per project.
 const TABLES = ["weekly_reports","equipment","manpower_records","payments","variations"];
 const installed = new WeakSet();
@@ -188,10 +189,10 @@ function savePdf(project,variation,row,file){
   // A lost response may mean the database committed. Never remove the new object on an ambiguous failure.
   if(variation){
    patch.file_id=crypto.randomUUID();
-   await ctx.repo.updateVariationPaymentStage(ctx.pid,variation._almSupabaseId,target.recordId,patch);
+   await commitUpload(storage,target,path,()=>ctx.repo.updateVariationPaymentStage(ctx.pid,variation._almSupabaseId,target.recordId,patch));
    row.fileId=patch.file_id;
   }else{
-   await ctx.repo.updateProject(module,ctx.pid,target.recordId,{...patch,legacy_invoice_file_data:null});
+   await commitUpload(storage,target,path,()=>ctx.repo.updateProject(module,ctx.pid,target.recordId,{...patch,legacy_invoice_file_data:null}));
    row.fileData=null; row.invoiceFileData=null;
   }
   Object.assign(row,{_almStoragePath:path,fileName:file.name,fileType:patch.file_type});
