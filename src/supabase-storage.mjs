@@ -110,32 +110,7 @@ export function createAlmStorage({client,getProfile,bucket='alm-files'}={}){
   allowed(profile(),TENDER_MODULE,'add');
   if(!file||typeof file.size!=='number'||typeof file.name!=='string'||file.size<=0)throw new Error('A non-empty browser File/Blob is required.');
   const path=tenderPath(tenderId,folderId,file.name);
-  let result;
-  try{
-   result=await store.upload(path,file,{upsert:Boolean(upsert),contentType:contentType||file.type||'application/octet-stream'});
-  }catch(error){result={error};}
-  const {data,error}=result;
-  // A lost response can hide a successful write. Only reconcile a fresh,
-  // immutable path owned by this attempt. Never accept size alone.
-  if(error && versioned && file instanceof Blob && typeof store.download==='function'){
-   const owner=p.user_id;
-   const active=()=>owner && getProfile()?.user_id===owner && canAccess(getProfile(),module,'upload');
-   const status=Number(error.statusCode||error.status);
-   if(active() && (!status || status===408 || status>=500)){
-    try{
-     const read=await store.download(path);
-     if(!read.error && read.data instanceof Blob && read.data.size===file.size){
-      const chunk=1024*1024;
-      for(let i=0;i<file.size;i+=chunk){
-       const [a,b]=await Promise.all([file,read.data].map(x=>x.slice(i,i+chunk).arrayBuffer()));
-       const bytes=new Uint8Array(b);
-       if(a.byteLength!==b.byteLength || new Uint8Array(a).some((v,j)=>v!==bytes[j]))throw error;
-      }
-      if(active())return {path,data:{path},alreadyExists:false,verifiedAfterDisconnect:true};
-     }
-    }catch{ /* Preserve the original failure if the read cannot confirm the upload. */ }
-   }
-  }
+  const {data,error}=await store.upload(path,file,{upsert:Boolean(upsert),contentType:contentType||file.type||'application/octet-stream'});
   if(error)throw error;return {path,data};
  }
  async function downloadTenderFile({tenderId,folderId,fileName}={}){

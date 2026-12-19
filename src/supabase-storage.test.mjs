@@ -69,3 +69,9 @@ test('a lost response is recovered only after a byte-for-byte read of this versi
  await assert.rejects(adapter.uploadProjectFile(args),e=>e.status===403);
  assert.equal(reads,2);
 });
+test('tender upload errors propagate unchanged outside project recovery',async()=>{
+ const error=Error('offline');
+ const client={storage:{from:()=>({upload:async()=>({error})})}};
+ const adapter=createAlmStorage({client,getProfile:()=>wael});
+ await assert.rejects(adapter.uploadTenderFile({tenderId:'t',folderId:'f',file:new File(['x'],'x.pdf')}),e=>e===error);
+});
