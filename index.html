@@ -2599,6 +2599,7 @@ if (!content) {
 }
 
 
+   content.dataset.almSection = section;
    const page = document.getElementById("pageContent");
 
 const overviewPanel = Array.from(
@@ -10493,19 +10494,7 @@ window.deleteEquipment = function(projectId, equipmentIndex){
     }
 
 
-    project.equipment.splice(
-        equipmentIndex,
-        1
-    );
-
-
-    saveBrowserCache();
-
-
-    renderEquipmentSection(
-        project
-    );
-
+    return window.almDeleteOperationalRow(project,"equipment",equipment,renderEquipmentSection);
 };
 /* =====================================================
    CLOSE EQUIPMENT VIEW MODAL
@@ -29325,19 +29314,7 @@ function(
     }
 
 
-    project.weeklyReports.splice(
-        index,
-        1
-    );
-
-
-    saveBrowserCache();
-
-
-    renderWeeklyReportsSection(
-        project
-    );
-
+    return window.almDeleteOperationalRow(project,"weekly_reports",report,renderWeeklyReportsSection);
 };
 
 
@@ -35587,12 +35564,7 @@ window.deletePayment = function(
     }
 
 
-    project.payments.splice(index,1);
-
-    saveBrowserCache();
-
-    renderPaymentsSection(project);
-
+    return window.almDeleteOperationalRow(project,"payments",payment,renderPaymentsSection);
 };
 
 
@@ -40635,30 +40607,7 @@ window.deleteVariationPaymentStage = async function(projectId, variationIndex, s
 
     if(!confirm(`Delete Payment Stage ${stageIndex + 1}?`)) return;
 
-    const oldStages = variation.paymentStages;
-    variation.paymentStages = oldStages.filter((item, i) => i !== stageIndex);
-    try{
-        saveBrowserCache();
-    }catch(error){
-        variation.paymentStages = oldStages;
-        console.error("Payment stage deletion could not be saved:", error);
-        alert("The payment stage could not be deleted because the project data could not be saved. Its PDF was kept.\n\n" + (error.message || error));
-        return;
-    }
-
-    renderVariationsSection(project);
-    if(stage.fileId){
-        const stillReferenced = projects.some(other =>
-            (other.variations || []).some(v => (v.paymentStages || []).some(item => item && String(item.fileId) === String(stage.fileId)))
-        );
-        if(!stillReferenced){
-            try{ await deleteVariationPDF(stage.fileId, {throwOnError:true}); }
-            catch(error){
-                console.error("Payment stage PDF cleanup failed:", stage.fileId, error);
-                alert("The payment stage was deleted, but its PDF could not be removed from local storage. Review the console for details.");
-            }
-        }
-    }
+    return window.almDeleteOperationalRow(project,"variations",stage,renderVariationsSection,variation);
 };
 
 /* =====================================================
@@ -44811,33 +44760,7 @@ window.deleteVariation = async function(projectId, index){
     if(!variation) return;
     if(!confirm("Delete this variation and all its payment stages?")) return;
 
-    const stages = variation.paymentStages || [];
-    const oldVariations = project.variations;
-    project.variations = oldVariations.filter((item, i) => i !== index);
-    try{
-        saveBrowserCache();
-    }catch(error){
-        project.variations = oldVariations;
-        console.error("Variation deletion could not be saved:", error);
-        alert("The variation could not be deleted because the project data could not be saved. Its PDFs were kept.\n\n" + (error.message || error));
-        return;
-    }
-
-    renderVariationsSection(project);
-
-    let cleanupFailures = 0;
-    for(const stage of stages){
-        if(!stage || !stage.fileId) continue;
-        const stillReferenced = projects.some(other =>
-            (other.variations || []).some(v => (v.paymentStages || []).some(item => item && String(item.fileId) === String(stage.fileId)))
-        );
-        if(stillReferenced) continue;
-        try{ await deleteVariationPDF(stage.fileId, {throwOnError:true}); }
-        catch(error){ cleanupFailures++; console.error("Variation PDF cleanup failed:", stage.fileId, error); }
-    }
-    if(cleanupFailures){
-        alert(`The variation was deleted, but ${cleanupFailures} PDF attachment(s) could not be removed from local storage. Review the console for cleanup errors.`);
-    }
+    return window.almDeleteOperationalRow(project,"variations",variation,renderVariationsSection);
 };
 
 /* =====================================================
@@ -46115,15 +46038,7 @@ window.almDeleteManpower = function(
     }
 
 
-    project.manpowerRecords.splice(
-        index,
-        1
-    );
-
-    saveBrowserCache();
-
-    renderManpowerSection(project);
-
+    return window.almDeleteOperationalRow(project,"manpower_records",project.manpowerRecords[index],renderManpowerSection);
 };
 
 
@@ -53559,11 +53474,11 @@ let runtime;
 try{
  const [{createClient},{createAlmRuntime}]=await Promise.all([
   import('https://esm.sh/@supabase/supabase-js@2'),
-  import('./src/supabase-runtime.mjs?v=classic-13'),
+  import('./src/supabase-runtime.mjs?v=classic-14'),
   import('./src/supabase-documents-drawings-bridge.mjs?v=classic-12'),
   import('./src/supabase-todos-subcontractors-bridge.mjs?v=classic-12'),
   import('./src/supabase-boq-reports-bridge.mjs?v=classic-12'),
-  import('./src/supabase-operational-modules-bridge.mjs?v=classic-13'),
+  import('./src/supabase-operational-modules-bridge.mjs?v=classic-14'),
   import('./src/supabase-progress-pictures-bridge.mjs?v=classic-12'),
   import('./src/supabase-sync-notifications.mjs?v=classic-12'),
   import('./src/alm-user-management.mjs')

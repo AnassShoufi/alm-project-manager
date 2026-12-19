@@ -1,6 +1,6 @@
 // Runtime composition root. Caller supplies the official Supabase JS createClient.
 import {createAlmAuth} from './supabase-auth-gateway.mjs';
-import {createAlmRepository} from './supabase-repository.mjs?v=classic-12';
+import {createAlmRepository} from './supabase-repository.mjs?v=classic-14';
 import {createAlmProjectAdapter} from './supabase-project-adapter.mjs';
 import {createAlmStorage} from './supabase-storage.mjs?v=classic-13';
 

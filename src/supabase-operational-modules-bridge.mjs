@@ -151,7 +151,7 @@ async function syncStages(ctx,variation,selected,stageBefore){
  // Intentionally preserve cloud stages missing from the local snapshot; explicit deletion is handled separately.
 }
 let syncChain=Promise.resolve();
-let installing=false;
+let loadToken;
 function financialContext(project,variation,row,session){
  const ctx=projectContext(project.id);
  if(!ctx||ctx.project!==project||session!==window.almSession||
@@ -205,35 +205,43 @@ function savePdf(project,variation,row,file){
  syncChain=task.catch(()=>{});
  return task;
 }
-function queueSync(project,table,changed,session,remove,stages,before,stageBefore){
+function queueSync(project,table,changed,session,stages,before,stageBefore){
  const projectId=project.id;
  syncChain=syncChain.then(async()=>{
   const ctx=projectContext(projectId);
   if(ctx?.project!==project||session!==window.almSession)throw Error("Session or project changed before save.");
-  if(remove)await remove(ctx);
   const rows=changed.filter(r=>localArray(project,table).includes(r));
   if(rows.length){
    await syncRows(ctx,table,rows,before);
    if(table==="variations") for(const variation of rows)await syncStages(ctx,variation,stages,stageBefore);
   }
-  try{(window.saveBrowserCache||window.persist)?.();}catch(e){console.warn("Local backup after cloud sync failed",e);}
+  if(session!==window.almSession)return;
+  try{window.saveBrowserCache?.();}catch(e){console.warn("Local backup after cloud sync failed",e);}
   window.dispatchEvent(new CustomEvent("alm:sync-success",{detail:{projectId:String(projectId),source:"operational-modules"}}));
  }).catch(error=>{
+  if(session!==window.almSession)return;
   console.error("ALM operational cloud sync failed:",error);
   window.dispatchEvent(new CustomEvent("alm:sync-error",{detail:{message:error?.message||String(error)}}));
  });
  return syncChain;
 }
-async function hydrate(){
+async function hydrate(token){
+ const currentLoad=()=>token===loadToken && token.session===window.almSession && token.projects===window.projects;
  const projects=window.projects||[];
  for(const project of projects){
   if(!project._supabaseId) continue;
   const ctx=projectContext(project.id);if(!ctx)continue;
   for(const table of TABLES){
    const dbRows=await ctx.repo.listProject(table,ctx.pid);
+   if(!currentLoad())return;
    const current=localArray(project,table);
    const localById=new Map(current.map(r=>[String(r.id),r]));
-   const merged=dbRows.map(db=>({...((localById.get(String(db.legacy_id??db.legacy_equipment_id)))||{}),...mapFromDb(table,db),...(table==="variations"?{paymentStages:localById.get(String(db.legacy_id))?.paymentStages||[]}:{} )}));
+   const merged=dbRows.map(db=>{
+    const local=localById.get(String(db.legacy_id??db.legacy_equipment_id));
+    const row={...local,...mapFromDb(table,db)};
+    if(table==="variations")row.paymentStages=local?.paymentStages||[];
+    return row;
+   });
    const cloudIds=new Set(dbRows.map(db=>String(db.legacy_id??db.legacy_equipment_id)));
    for(const row of current) if(!row._almSupabaseId && !cloudIds.has(String(row.id))) merged.push(row);
    const key={weekly_reports:"weeklyReports",equipment:"equipment",manpower_records:"manpowerRecords",payments:"payments",variations:"variations"}[table];
@@ -243,6 +251,7 @@ async function hydrate(){
      const parent=dbRows.find(r=>String(r.legacy_id)===String(variation.id));
      if(!parent)continue;
      const stages=await ctx.repo.listVariationPaymentStages(ctx.pid,parent.id);
+     if(!currentLoad())return;
      const localStages=new Map((variation.paymentStages||[]).map(x=>[String(x.stageId),x]));
      variation.paymentStages=stages.map(st=>({...((localStages.get(String(st.legacy_stage_id)))||{}),
       _almSupabaseId:st.id,stageId:st.legacy_stage_id,invoiceValue:st.invoice_value,whtAmount:st.wht_amount,
@@ -255,6 +264,61 @@ async function hydrate(){
  }
  try{(window.saveBrowserCache||window.persist)?.();}catch(e){console.warn("Hydrated local backup failed",e);}
 }
+// Keep the row and its attachments until the scoped database delete is confirmed.
+const pendingDeletes=new WeakMap();
+function deleteOperationalRow(project,table,row,render,parent=null){
+ if(!row||!TABLES.includes(table)||parent&&table!=="variations")return Promise.resolve(false);
+ if(pendingDeletes.has(row))return pendingDeletes.get(row);
+ const session=window.almSession;
+ const content=globalThis.document?.getElementById("projectSectionContent");
+ const section=content?.dataset?.almSection;
+ const active=()=>window.almSession===session && projectContext(project.id)?.project===project;
+ const currentRows=()=>parent?parent.paymentStages:localArray(project,table);
+ const task=syncChain.then(async()=>{
+  if(!active() || (parent&&!project.variations.includes(parent)) || !currentRows().includes(row))return false;
+  const ctx=projectContext(project.id);
+  const id=row._almSupabaseId;
+  if(id){
+   if(parent&&!parent._almSupabaseId)throw Error("Missing parent variation.");
+   const result=parent
+    ?await ctx.repo.deleteVariationPaymentStage(ctx.pid,parent._almSupabaseId,id)
+    :await ctx.repo.deleteProject(table,ctx.pid,id);
+   if(result?.id!==id)throw Error("No matching record was returned.");
+  }
+  if(!active())return false;
+  const rows=currentRows(),index=rows.indexOf(row);
+  if(index<0)return false;
+  rows.splice(index,1);
+  try{window.saveBrowserCache?.();}catch(e){console.warn("Local backup failed after deletion",e);}
+  if(content?.isConnected && content.dataset.almSection===section &&
+     String(window.almCurrentProjectId?.())===String(project.id)){
+   try{render(project);}catch(e){console.warn("Refresh the project after deletion",e);}
+  }
+  const attachments=table==="payments"||parent?[row]:table==="variations"?row.paymentStages||[]:[];
+  for(const item of attachments){
+   if(!active())break;
+   try{
+    if(item._almStoragePath && item._almSupabaseId && id){
+     await ctx.runtime.getStorage().removeProjectFile({projectId:ctx.pid,module:table,
+      recordId:item._almSupabaseId,storagePath:item._almStoragePath});
+    }else if(table==="variations"&&item.fileId&&!item._almStoragePath){
+     const referenced=window.projects.some(p=>p.variations?.some(v=>v.paymentStages?.some(st=>st.fileId===item.fileId)));
+     if(!referenced)await window.deleteVariationPDF(item.fileId,{throwOnError:true});
+    }
+   }catch(error){
+    if(active())window.dispatchEvent(new CustomEvent("alm:sync-error",{detail:{operation:"cleanup",message:error.message}}));
+   }
+  }
+  return true;
+ }).catch(error=>{
+  if(active())window.alert("Deletion could not be confirmed. The local record was kept. Refresh before retrying. "+error.message);
+  return false;
+ }).finally(()=>pendingDeletes.delete(row));
+ pendingDeletes.set(row,task);
+ syncChain=task.catch(()=>{});
+ return task;
+}
+
 function actionTable(name){
  if(name.includes("Equipment"))return "equipment";
  if(name.includes("Manpower"))return "manpower_records";
@@ -272,25 +336,11 @@ function wrap(name,projectArg=0){
   const before=new Map(rows.map(row=>[row,JSON.stringify(row)]));
   const stageBefore=table==="variations"?
    new Map(rows.flatMap(v=>(v.paymentStages||[]).map(st=>[st,JSON.stringify(st)]))):null;
-  const deleting=/delete/i.test(name);
-  const parent=deleting?rows[args[1]]:null;
-  const stageDelete=name==="deleteVariationPaymentStage";
-  const deleted=stageDelete?parent?.paymentStages?.[args[2]]:parent;
   const finish=async value=>{
-   const current=localArray(project,table);
-   if(deleting){
-    if(!deleted||(stageDelete?parent.paymentStages:current).includes(deleted))return value;
-    await queueSync(project,table,[],session,async ctx=>{
-     if(!deleted._almSupabaseId)return;
-     // The database cascades variation removal to its payment stages atomically.
-     if(stageDelete)await ctx.repo.deleteVariationPaymentStage(ctx.pid,parent._almSupabaseId,deleted._almSupabaseId);
-     else await ctx.repo.deleteProject(table,ctx.pid,deleted._almSupabaseId);
-    });
-   }else{
+    const current=localArray(project,table);
     const changed=current.filter(row=>before.get(row)!==JSON.stringify(row));
     const stages=stageBefore?changed.flatMap(v=>(v.paymentStages||[]).filter(st=>stageBefore.get(st)!==JSON.stringify(st))):null;
-    if(changed.length)await queueSync(project,table,changed,session,null,stages,before,stageBefore);
-   }
+    if(changed.length)await queueSync(project,table,changed,session,stages,before,stageBefore);
    return value;
   };
   const result=original.apply(this,args);
@@ -302,27 +352,29 @@ function wrap(name,projectArg=0){
  wrapped.__almCloudWrapped=true;window[name]=wrapped;
 }
 function install(){
- if(!window.almSession||!window.almRuntime||installing)return;
- installing=true;
+ if(!window.almSession||!window.almRuntime)return;
+ if(loadToken?.session===window.almSession && loadToken.projects===window.projects)return;
+ const token=loadToken={session:window.almSession,projects:window.projects};
  if(!installed.has(window)){
   installed.add(window);
+  window.almDeleteOperationalRow=deleteOperationalRow;
   window.almSaveFinancialPdf=savePdf;
   window.almReadFinancialPdf=readPdf;
   [
-   ["saveWeeklyReport",1],["deleteWeeklyReport",0],["saveEquipment",1],["updateEquipment",1],["deleteEquipment",0],
-   ["almAddManpowerDeployment",0],["almUpdateManpowerField",0],["almDeleteManpower",0],
-   ["addPaymentRow",0],["updatePaymentField",0],["updatePaymentAmount",0],["deletePayment",0],
+   ["saveWeeklyReport",1],["saveEquipment",1],["updateEquipment",1],
+   ["almAddManpowerDeployment",0],["almUpdateManpowerField",0],
+   ["addPaymentRow",0],["updatePaymentField",0],["updatePaymentAmount",0],
    ["addVariationRow",0],["updateVariationField",0],["updateVariationAmount",0],
    ["addVariationPaymentStage",0],["updateVariationStageField",0],["updateVariationStageAmount",0],
-   ["deleteVariationPaymentStage",0],["deleteVariation",0]
   ].forEach(([name,index])=>wrap(name,index));
  }
- hydrate()
+ hydrate(token)
   .catch(error=>{
+   if(loadToken!==token||window.almSession!==token.session)return;
    console.error("ALM operational module hydration failed:",error);
    window.dispatchEvent(new CustomEvent("alm:sync-error",{detail:{message:"Could not load project data from Supabase: "+(error?.message||String(error))}}));
   })
-  .finally(()=>{installing=false;});
+  .finally(()=>{if(loadToken===token)loadToken=null;});
 }
 window.addEventListener("alm:authenticated",install);
 window.addEventListener("alm:projects-loaded",install);

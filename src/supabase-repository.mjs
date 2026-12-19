@@ -1,6 +1,6 @@
 // Supabase data access boundary for ALM ERP.
 // All operations remain subject to database RLS; this module adds client-side deny-by-default checks.
-import {canAccess} from './supabase-auth-gateway.mjs';
+import {canAccess} from './supabase-auth-gateway.mjs?v=classic-14';
 
 const PROJECT_TABLES=Object.freeze({
  drawings:{module:'drawings',key:'id'},
