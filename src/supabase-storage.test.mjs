@@ -46,3 +46,26 @@ test('legacy report and BOQ downloads preserve the original object key and valid
   await assert.rejects(s.removeProjectFile(args));
  }
 });
+
+test('a lost response is recovered only after a byte-for-byte read of this version',async()=>{
+ const file=new File([new Uint8Array(1048577)],'report.pdf');
+ const args={projectId:'p',module:'documents',recordId:'r',file,versioned:true};
+ let sent,remote=file,profile=wael,reads=0;
+ const error=new TypeError('network lost');
+ const store={async upload(path){sent=path;throw error},async download(path){
+  reads++;assert.equal(path,sent);return {data:remote};
+ }};
+ const adapter=createAlmStorage({client:{storage:{from:()=>store}},getProfile:()=>profile});
+ const result=await adapter.uploadProjectFile(args);
+ assert.equal(result.path,sent);assert.equal(result.verifiedAfterDisconnect,true);
+ remote=new Blob([file.slice(0,-1),'x']);
+ await assert.rejects(adapter.uploadProjectFile(args),e=>e===error);
+ store.download=async()=>{throw Error('still offline')};
+ await assert.rejects(adapter.uploadProjectFile(args),e=>e===error);
+ store.download=async()=>{profile=shadi;return {data:file}};
+ await assert.rejects(adapter.uploadProjectFile(args),e=>e===error);
+ store.upload=async()=>({error:{status:403,message:'denied'}});
+ store.download=async()=>{reads++;return {data:file}};
+ await assert.rejects(adapter.uploadProjectFile(args),e=>e.status===403);
+ assert.equal(reads,2);
+});
