@@ -138,3 +138,14 @@ test('files load once on demand, failed deletes retain cloud bytes and restore t
   assert.equal(p.documents.length,0);
  }finally{delete globalThis.window;}
 });
+test('backup excludes foreign drafts and tenders without access and protects newer local drafts',async()=>{
+ const b=backupFixture(),own='alm_recovery:admin:x';
+ b.map.set(own,'old');
+ b.map.set('alm_recovery:other:x','private');
+ b.map.set('alm_tenders','restricted');
+ const data=await b.createBackupObject();
+ assert.deepEqual(Object.keys(data.localStorage),['alm_projects:admin',own]);
+ b.map.set(own,'new');
+ await assert.rejects(b.applyRestore(data),/different pending draft/);
+ assert.equal(b.map.get(own),'new');
+});

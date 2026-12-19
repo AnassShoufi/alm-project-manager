@@ -73,7 +73,7 @@
       result = [];
       for(const item of value) result.push(await packValue(item, seen));
     }else{
-      result = {};
+      result = Object.create(null);
       for(const key of Object.keys(value)) result[key] = await packValue(value[key], seen);
     }
     seen.delete(value);
@@ -101,7 +101,7 @@
       for(const item of value) arr.push(await unpackValue(item));
       return arr;
     }
-    const obj = {};
+    const obj = Object.create(null);
     for(const key of Object.keys(value)) obj[key] = await unpackValue(value[key]);
     return obj;
   }
@@ -143,7 +143,13 @@
       return {name:name, version:db.version, stores:stores};
     }finally{db.close();}
   }
+  function tenderAccess(){
+    return typeof almCanAccessTenders==='function'&&almCanAccessTenders();
+  }
   function allowedKey(key){
+    if(typeof key!=='string')return false;
+    if(key.startsWith('alm_recovery:'))return key.startsWith('alm_recovery:'+window.almSession?.profile?.user_id+':');
+    if(key==='alm_tenders')return tenderAccess();
     return typeof key==='string' && key.startsWith('alm_') &&
       (!key.startsWith('alm_projects:') || key==='alm_projects:'+window.almSession?.profile?.user_id);
   }
@@ -162,6 +168,7 @@
     return audit;
   }
   async function createBackupObject(){
+    const session=window.almSession;
     const localStorageData = {};
     for(let i=0;i<localStorage.length;i++){
       const key = localStorage.key(i);
@@ -169,7 +176,11 @@
     }
     const databaseNames = await getExistingAlmDatabaseNames();
     const databases = [];
-    for(const name of databaseNames) databases.push(await readDatabase(name));
+    for(const name of databaseNames){
+      if(name==='ALM_Tenders_Files'&&!tenderAccess())continue;
+      databases.push(await readDatabase(name));
+    }
+    if(window.almSession!==session)throw Error('Account changed during export.');
     const payload = {
       format:'ALM_ERP_FULL_BACKUP',
       formatVersion:2,
@@ -180,7 +191,9 @@
       indexedDB:databases,
       note:'Contains ALM-prefixed localStorage entries and the ALM file databases found in this browser profile.'
     };
-    return {...payload,sha256:await checksum(payload)};
+    const sha256=await checksum(payload);
+    if(window.almSession!==session)throw Error('Account changed during export.');
+    return {...payload,sha256};
   }
   function downloadObject(object, suffix){
     const json = JSON.stringify(object);
@@ -244,11 +257,13 @@
     const stats = {files:0,fileBytes:0,binaryBytes:0,blobsWithoutMime:0,fileNames:[]};
     let recordCount = 0;
     for(const db of data.indexedDB){
+      if(db.name==='ALM_Tenders_Files'&&!tenderAccess())throw Error('Tender files require tender access.');
       if(!KNOWN_DB_NAMES.includes(db.name) || !Array.isArray(db.stores)) throw new Error('The backup contains an unsupported database. Restore cancelled.');
       if(names.has(db.name)) throw new Error('The backup contains duplicate database entries for ' + db.name + '. Restore cancelled.');
       names.add(db.name);
       const storeNames=new Set();
       for(const store of db.stores){
+        if(store.name!=='files'||![null,'id'].includes(store.keyPath))throw Error('Unsupported file store or key schema.');
         if(storeNames.has(store.name))throw Error('Duplicate object store.');
         storeNames.add(store.name);
         if(typeof store.name !== 'string' || !Array.isArray(store.records)) throw new Error('The backup contains an invalid database store. Restore cancelled.');
@@ -260,6 +275,7 @@
   }
   async function openDbForRestore(dbInfo){
     const targetVersion = Math.max(1, Number(dbInfo.version) || 1);
+    if(targetVersion!==1)throw Error('Unsupported file database version.');
     const req = indexedDB.open(dbInfo.name, targetVersion);
     req.onupgradeneeded = function(event){
       const db = event.target.result;
@@ -276,56 +292,83 @@
     if(missing.length){db.close();throw new Error('Database schema mismatch for ' + dbInfo.name + '. Missing store: ' + missing.map(function(x){return x.name;}).join(', ') + '. Restore cancelled for safety.');}
     return db;
   }
-  async function restoreDatabase(dbInfo){
-    const db = await openDbForRestore(dbInfo);
-    try{
-      for(const storeInfo of dbInfo.stores){
-        const store = db.transaction(storeInfo.name, 'readonly').objectStore(storeInfo.name);
-        const currentKeyPath = store.keyPath;
-        if(JSON.stringify(currentKeyPath) !== JSON.stringify(storeInfo.keyPath)) throw new Error('Key schema mismatch for ' + dbInfo.name + '/' + storeInfo.name + '.');
-        const unpacked = [];
-        for(const record of storeInfo.records){
-          unpacked.push({key: record.key === null ? null : await unpackValue(record.key), value: await unpackValue(record.value)});
-        }
-        await new Promise(function(resolve,reject){
-          const tx = db.transaction(storeInfo.name, 'readwrite');
-          const target = tx.objectStore(storeInfo.name);
-          // Merge by key. Records absent from a partial export are preserved.
-          for(const record of unpacked){
-            if(target.keyPath === null) target.put(record.value, record.key);
-            else target.put(record.value);
+  // Record only touched keys. A merge of the old export cannot undo newly added files.
+  function writeRecords(db,name,records,undo){
+    return new Promise((resolve,reject)=>{
+      const tx=db.transaction(name,'readwrite'),store=tx.objectStore(name),prior=[];
+      tx.onabort=()=>reject(tx.error||Error('File transaction aborted: '+db.name));
+      tx.oncomplete=()=>{
+        if(undo)undo.push({name:db.name,store:name,prior});
+        resolve();
+      };
+      try{
+        for(const record of records){
+          const key=store.keyPath===null?record.key:record.value?.[store.keyPath];
+          if(undo){
+            const item={key},read=store.get(key);
+            read.onsuccess=()=>{item.value=read.result;};
+            prior.unshift(item);
           }
-          tx.oncomplete = resolve;
-          tx.onerror = function(){reject(tx.error || new Error('Could not restore ' + dbInfo.name + '/' + storeInfo.name));};
-          tx.onabort = function(){reject(tx.error || new Error('Restore transaction aborted for ' + dbInfo.name + '/' + storeInfo.name));};
-        });
-      }
-    }finally{db.close();}
+          if(!undo && record.value===undefined)store.delete(record.key);
+          else if(store.keyPath===null)store.put(record.value,record.key);
+          else store.put(record.value);
+        }
+      }catch(error){tx.abort();reject(error);}
+    });
   }
   async function applyRestore(data){
+    const session=window.almSession;
     await verifyBackup(data);
-    // SAFETY: never delete an existing ALM IndexedDB merely because it is absent
-    // from the selected backup. Older/incomplete backups may omit a database.
-    // Restore only databases explicitly present in the backup; omitted databases
-    // are preserved unchanged.
-    for(const dbInfo of data.indexedDB) await restoreDatabase(dbInfo);
-    // Apply localStorage last so the primary project state is not replaced before file DBs are restored.
-    const original = new Map();
+    const original=new Map(),undo=[];
+    const active=()=>{
+      if(window.almSession!==session)throw Error('Account changed during restore.');
+    };
     try{
+      for(const info of data.indexedDB){
+        active();
+        const db=await openDbForRestore(info);
+        try{
+          for(const store of info.stores){
+            const current=db.transaction(store.name,'readonly').objectStore(store.name);
+            if(current.keyPath!==store.keyPath)throw Error('File key schema mismatch.');
+            const records=[];
+            for(const record of store.records){
+              records.push({key:await unpackValue(record.key),value:await unpackValue(record.value)});
+            }
+            active();
+            await writeRecords(db,store.name,records,undo);
+          }
+        }finally{db.close();}
+      }
+      active();
       for(const [key,value] of Object.entries(data.localStorage)){
-        original.set(key,localStorage.getItem(key));
+        const old=localStorage.getItem(key);
+        if(key.startsWith('alm_recovery:')&&old!==null&&old!==value)throw Error('A different pending draft already exists. Review it before restoring.');
+        original.set(key,old);
         localStorage.setItem(key,value);
       }
     }catch(error){
+      const failures=[];
       for(const [key,value] of [...original].reverse()){
-        if(value===null)localStorage.removeItem(key);
-        else localStorage.setItem(key,value);
+        try{
+          if(value===null)localStorage.removeItem(key);
+          else localStorage.setItem(key,value);
+        }catch(e){failures.push(e);}
       }
+      for(const change of undo.reverse()){
+        try{
+          const db=await requestToPromise(indexedDB.open(change.name));
+          try{await writeRecords(db,change.store,change.prior,null);}
+          finally{db.close();}
+        }catch(e){failures.push(e);}
+      }
+      if(failures.length)throw Object.assign(Error('Rollback incomplete. Keep the downloaded safety backup. '+error.message),{rollbackFailed:true});
       throw error;
     }
   }
   restoreBtn.addEventListener('click', function(){if(!busy && !almIsProjectManager()) fileInput.click();});
   fileInput.addEventListener('change', async function(){
+    const session=window.almSession;
     const file = fileInput.files && fileInput.files[0];
     if(!file || busy || almIsProjectManager()) return;
     let safetyBackup = null;
@@ -349,6 +392,7 @@
       safetyBackup = await createBackupObject();
       downloadObject(safetyBackup, 'Pre_Restore_Safety_Backup');
       setStatus('Restoring file databases and ALM records… Do not close this tab.', false);
+      if(session!==window.almSession)throw Error('Account changed. Restore cancelled.');
       restoreStarted = true;
       await applyRestore(parsed);
       setStatus('Restore completed. Reloading the application…', false);
@@ -357,16 +401,9 @@
     }catch(error){
       console.error('ALM restore failed:', error);
       if(restoreStarted && safetyBackup){
-        setStatus('Restore failed. Attempting to roll back to the pre-restore state…', true);
-        try{
-          await applyRestore(safetyBackup);
-          setStatus('The selected restore failed, but previous values were reapplied. Verify any newly added records. Reload the application and verify your data.', true);
-          alert('Restore failed. The application attempted to restore the state from immediately before the operation. Please reload and verify the data before continuing. Keep the downloaded Pre_Restore_Safety_Backup file.\n\nOriginal error: ' + (error.message || error));
-        }catch(rollbackError){
-          console.error('ALM restore rollback failed:', rollbackError);
-          setStatus('Restore and automatic rollback both failed. Stop using this tab and recover using the downloaded Pre_Restore_Safety_Backup file.', true);
-          alert('CRITICAL: Restore and automatic rollback both failed. Do not continue using this application state. Keep the downloaded Pre_Restore_Safety_Backup file and recover in a separate browser profile or test copy.\n\nRestore error: ' + (error.message || error) + '\nRollback error: ' + (rollbackError.message || rollbackError));
-        }
+        const reason=error.rollbackFailed?'Automatic rollback incomplete. Recover from the pre-restore safety backup.':'Restore failed. Previous records were preserved.';
+        setStatus(reason+' '+error.message,true);
+        alert(reason+' '+error.message);
       }else{
         setStatus('Restore did not start or could not be prepared: ' + (error.message || error), true);
         alert('ALM restore could not be completed. No restore operation was started, or the pre-restore safety backup could not be prepared.\n\n' + (error.message || error));

@@ -1,3 +1,4 @@
+import {createRecovery} from './alm-recovery.mjs';
 import {commitUpload} from './attachment-commit.mjs';
 // ALM operational modules bridge. Local UI remains the editing surface; Supabase is synchronized per project.
 const TABLES = ["weekly_reports","equipment","manpower_records","payments","variations"];
@@ -89,8 +90,8 @@ export function changedDbFields(payload,existing){
 function editedFields(payload,existing,prior){
  return changedDbFields(payload,existing).filter(key=>!prior||!sameDbValue(key,payload[key],prior[key]));
 }
-async function syncRows(ctx,table,rows,before){
- const dbRows=await ctx.repo.listProject(table,ctx.pid);
+async function syncRows(ctx,table,rows,before,checkedRows){
+ const dbRows=checkedRows??await ctx.repo.listProject(table,ctx.pid);
  const key=table==="equipment"?"legacy_equipment_id":"legacy_id";
  const byLegacy=new Map(dbRows.filter(r=>r[key]!=null).map(r=>[String(r[key]),r]));
  for(const row of rows){
@@ -123,11 +124,11 @@ function stageFields(st){
   payment_received:num(st.paymentReceived??st.receivedValue),invoice_date:clean(st.invoiceDate),received_date:clean(st.receivedDate),
   file_id:clean(st.fileId),file_name:clean(st.fileName),file_type:clean(st.fileType)};
 }
-async function syncStages(ctx,variation,selected,stageBefore){
+async function syncStages(ctx,variation,selected,stageBefore,checkedStages){
  if(selected&&!selected.length)return;
  const dbParent={id:variation._almSupabaseId};
  if(!dbParent.id)throw Error("Save the variation first.");
- const dbStages=await ctx.repo.listVariationPaymentStages(ctx.pid,dbParent.id);
+ const dbStages=checkedStages??await ctx.repo.listVariationPaymentStages(ctx.pid,dbParent.id);
  const stages=Array.isArray(variation.paymentStages)?variation.paymentStages:[];
  const stageKey=new Map(dbStages.filter(x=>x.legacy_stage_id!=null).map(x=>[String(x.legacy_stage_id),x]));
 
@@ -206,23 +207,105 @@ function savePdf(project,variation,row,file){
  syncChain=task.catch(()=>{});
  return task;
 }
+const recovery=createRecovery({tables:TABLES,retry(project,draft,valid){
+ const task=syncChain.then(async()=>{
+  const {row,table,baseline}=draft,ctx=projectContext(project.id);
+  if(ctx?.project!==project||!valid())throw Error("Project access changed.");
+  const remote=await ctx.repo.listProject(table,ctx.pid);
+  const key=table==="equipment"?"legacy_equipment_id":"legacy_id";
+  const existing=remote.find(r=>row._almSupabaseId?r.id===row._almSupabaseId:String(r[key])===String(row.id));
+  const conflict=()=>{throw Error("Cloud data changed. Compare this draft with the current record before making a new edit.");};
+  function check(current,prior,desired){
+   for(const k of Object.keys(desired)){
+    if(["file_name","file_type","file_id","legacy_invoice_file_data"].includes(k))continue;
+    if(!sameDbValue(k,current[k],desired[k])&&(!prior||!sameDbValue(k,current[k],prior[k])))conflict();
+   }
+  }
+  if(!existing&&row._almSupabaseId)conflict();
+  if(existing){
+   check(mapToDb(table,mapFromDb(table,existing)),baseline&&mapToDb(table,baseline),mapToDb(table,row));
+   row._almSupabaseId=existing.id;
+  }
+  const previous=new Map(),stages=[];
+  let cloud;
+  if(table==="variations"){
+   cloud=existing?await ctx.repo.listVariationPaymentStages(ctx.pid,existing.id):[];
+   for(const stage of row.paymentStages||[]){
+    const old=baseline?.paymentStages?.find(s=>s.stageId===stage.stageId);
+    if(old&&JSON.stringify(stageFields(old))===JSON.stringify(stageFields(stage)))continue;
+    const match=cloud.find(s=>stage._almSupabaseId?s.id===stage._almSupabaseId:String(s.legacy_stage_id)===String(stage.stageId));
+    if(!match&&stage._almSupabaseId)conflict();
+    if(match){check(match,old&&stageFields(old),stageFields(stage));stage._almSupabaseId=match.id;}
+    if(old)previous.set(stage,JSON.stringify(old));
+    stages.push(stage);
+   }
+  }
+  if(!valid())throw Error("Account or draft changed.");
+  const before=new Map();
+  if(baseline)before.set(row,JSON.stringify(baseline));
+  await syncRows(ctx,table,[row],before,remote);
+  if(table==="variations"&&valid())await syncStages(ctx,row,stages,previous,cloud);
+  if(!valid())return;
+  const rows=localArray(project,table);
+  const local=rows.find(r=>r._almSupabaseId?r._almSupabaseId===row._almSupabaseId:String(r.id)===String(row.id));
+  if(local){
+   const copy={...row};
+   for(const k of ['_almStoragePath','fileName','fileType','fileData','invoiceFileData'])delete copy[k];
+   if(table==="variations")delete copy.paymentStages;
+   Object.assign(local,copy);
+  }else rows.push(row);
+  window.saveBrowserCache?.();
+ });
+ syncChain=task.catch(()=>{});
+ return task;
+}});
+
 function queueSync(project,table,changed,session,stages,before,stageBefore){
  const projectId=project.id;
+ const drafts=[];
+ if(session!==window.almSession)return;
+ for(const row of changed){
+  if(!row.id)row.id=table.toUpperCase()+"-"+crypto.randomUUID();
+  if(table==="variations")for(const st of row.paymentStages||[])if(!st.stageId)st.stageId="stage-"+crypto.randomUUID();
+  try{
+   const prior=before.get(row)||[...before.entries()].find(([old])=>row._almSupabaseId&&old._almSupabaseId===row._almSupabaseId)?.[1];
+   const draft=recovery.stage(project,table,row,prior);
+   if(draft){
+    drafts.push(draft);
+    if(draft.existing&&draft.baseline){
+     before.set(row,JSON.stringify(draft.baseline));
+     for(const stage of row.paymentStages||[]){
+      const old=draft.baseline.paymentStages?.find(s=>s.stageId===stage.stageId);
+      if(old&&JSON.stringify(stageFields(old))===JSON.stringify(stageFields(stage)))continue;
+      if(stages&&!stages.includes(stage))stages.push(stage);
+      if(old)stageBefore?.set(stage,JSON.stringify(old));
+     }
+    }
+   }
+  }catch(error){
+   window.dispatchEvent(new CustomEvent("alm:sync-error",{detail:{message:"Local recovery storage unavailable. Keep this tab open until cloud saving is confirmed."}}));
+  }
+ }
  syncChain=syncChain.then(async()=>{
   const ctx=projectContext(projectId);
   if(ctx?.project!==project||session!==window.almSession)throw Error("Session or project changed before save.");
+  if(globalThis.navigator?.onLine===false)throw Error("Offline. Reconnect and review pending drafts.");
   const rows=changed.filter(r=>localArray(project,table).includes(r));
+  if(rows.length!==changed.length)throw Error("Project data reloaded before save. Review pending drafts.");
   if(rows.length){
    await syncRows(ctx,table,rows,before);
    if(table==="variations") for(const variation of rows)await syncStages(ctx,variation,stages,stageBefore);
   }
   if(session!==window.almSession)return;
+  for(const draft of drafts)recovery.clear(draft);
+  if(drafts.some(d=>d.existing))recovery.show();
   try{window.saveBrowserCache?.();}catch(e){console.warn("Local backup after cloud sync failed",e);}
   window.dispatchEvent(new CustomEvent("alm:sync-success",{detail:{projectId:String(projectId),source:"operational-modules"}}));
  }).catch(error=>{
   if(session!==window.almSession)return;
+  const visible=recovery.show(error?.message||String(error));
   console.error("ALM operational cloud sync failed:",error);
-  window.dispatchEvent(new CustomEvent("alm:sync-error",{detail:{message:error?.message||String(error)}}));
+  if(!visible||drafts.length!==changed.length)window.dispatchEvent(new CustomEvent("alm:sync-error",{detail:{message:error?.message||String(error)}}));
  });
  return syncChain;
 }
@@ -370,6 +453,7 @@ function install(){
   ].forEach(([name,index])=>wrap(name,index));
  }
  hydrate(token)
+  .then(()=>{if(window.almSession===token.session)recovery.show();})
   .catch(error=>{
    if(loadToken!==token||window.almSession!==token.session)return;
    console.error("ALM operational module hydration failed:",error);
