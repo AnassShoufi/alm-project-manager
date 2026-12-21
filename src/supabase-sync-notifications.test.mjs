@@ -26,3 +26,15 @@ test('background successes do not overwrite or multiply errors',()=>{
  assert.match(children[0].children[1].textContent,/ATTACHMENT DOWNLOAD FAILED/);
  assert.doesNotMatch(children[0].children[1].textContent,/SAVE FAILED/);
 });
+
+test('repeated stage warnings resolve only on verification of the same record',()=>{
+ const detail={message:'Invalid receipt amount',scope:'stage:p:s'};
+ const lines=children[0].children;
+ for(let i=0;i<6;i++)listeners['alm:sync-error']({detail});
+ assert.equal(lines.length,3);
+ lines[2].remove=()=>lines.splice(2,1);
+ listeners['alm:sync-verified']({detail:{scope:'stage:p:another'}});
+ assert.equal(lines.length,3);
+ listeners['alm:sync-verified']({detail});
+ assert.equal(lines.length,2);assert.match(lines[0].textContent,/network timeout/);
+});
