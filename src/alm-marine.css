@@ -1,0 +1,111 @@
+/* ALM Marine — presentation only, loaded on request. */
+@media screen {
+:root{
+  --sea-ink:#0a213d;--sea-blue:#184e87;--sea-teal:#006d68;
+  --sea-gold:#ffca67;--sea-line:#b8cee1;--sea-mist:#e5eff8;
+  --sea-shadow:0 7px 20px #102f5112;
+  --sea-band:linear-gradient(112deg,#081c36 4%,#134778 61%,#086b70);
+}
+body,body .app,body .main{background:#ccdeec}
+body #pageContent{background:radial-gradient(ellipse at 100% 0,#b6dfdf 0,transparent 47%),linear-gradient(140deg,#cfdeee,#dce9f4 53%,#c9dcec)!important}
+.app .sidebar{background:linear-gradient(164deg,#07182f,#0c294b 62%,#08474e);border-right:1px solid #37546c}
+.sidebar .logo{border-bottom:1px solid #ffffff30}
+.sidebar .menu button{color:#d2e3f1}
+.sidebar .menu button:hover{background:#23476a;color:white}
+.sidebar .menu button.active{background:linear-gradient(105deg,#145687,#0c676b)!important;color:#fff!important;box-shadow:inset 4px 0 var(--sea-gold),0 4px 14px #04172b42}
+.app .main .topbar{background:linear-gradient(108deg,#102e50,#14516b);border-bottom:1px solid #36567a;box-shadow:0 3px 12px #0b28451c}
+.main .topbar .search{background:#e4effa;border-color:#82adca;color:var(--sea-ink)}
+.main .topbar .search::placeholder{color:#49647c}
+body #almUserAdminButton{background:var(--sea-gold);color:#102945}
+body #almAuthSignOut{background:#091e37;color:#fff;outline:1px solid #7e9db6}
+body #almAuthGate{background:radial-gradient(ellipse at 75% 92%,#096361,transparent 60%),linear-gradient(120deg,#08182c,#153f72)}
+body #almAuthGate .alm-auth-card{background:#e5eff9;border:0;border-top:5px solid var(--sea-gold);box-shadow:0 24px 90px #0004}
+body #almAuthGate button,.main .btn-primary,.modal .btn-primary{background:linear-gradient(115deg,#174985,#006d68);color:white;border-color:#145f76}
+body #almAuthGate button:hover,.main .btn-primary:hover,.modal .btn-primary:hover{background:#093f69}
+#pageContent .alm-dashboard-hero,#pageContent .alm-projects-hero,body #pageContent>.page-title{
+  background:var(--sea-band)!important;box-shadow:inset 5px 0 var(--sea-gold),0 8px 22px #14355924!important
+}
+#pageContent .project-hero-eyebrow{color:#ffda8f!important}
+#pageContent .project-hero-meta{background:#081f3b40!important;border-color:#d0e5f54a!important}
+#pageContent .project-hero-progress-fill{background:#58e5c2!important}
+#pageContent .alm-kpi{
+  --deep:#12396e;--light:#225ea5;--accent:#91dfff;
+  background:linear-gradient(120deg,var(--deep),var(--light))!important;
+  border-color:transparent!important;box-shadow:0 6px 18px #0b304c26!important;color:white
+}
+#pageContent .alm-kpi:nth-child(2){--deep:#07454e;--light:#067a70;--accent:#8efbe2}
+#pageContent .alm-kpi:nth-child(3){--deep:#383675;--light:#5951a0;--accent:#dfceff}
+#pageContent .alm-kpi:nth-child(4){--deep:#773747;--light:#a24342;--accent:#ffd390}
+#pageContent .alm-kpi::before{background:var(--accent)!important}
+#pageContent .alm-kpi::after{background:none;border:16px solid #ffffff1c;bottom:-32px;right:-23px;width:115px;height:115px}
+#pageContent .alm-kpi .alm-kpi-icon{background:#071b313d;color:var(--accent)}
+#pageContent .alm-kpi .alm-kpi-number{color:#fff!important}
+#pageContent .alm-kpi .alm-kpi-label,#pageContent .alm-kpi .alm-kpi-footer{color:#edf6ff!important}
+#pageContent .alm-dash-panel,body #pageContent .panel,#pageContent .project-details-content{
+  background:var(--sea-mist)!important;border-color:var(--sea-line)!important;box-shadow:var(--sea-shadow)!important
+}
+body #pageContent .panel-header,#pageContent .alm-dash-panel-header,#projectSectionContent>.section-header{
+  background:linear-gradient(108deg,#bfd6ed,#d0e6ee)!important;
+  border-color:#aec6db!important;box-shadow:inset 4px 0 #147978
+}
+#pageContent .alm-dash-panel-header{padding:14px 16px;border-radius:10px}
+#pageContent .alm-dash-panel-title,#projectSectionContent>.section-header h2{color:#0b2d4e!important}
+#pageContent .alm-dash-panel-subtitle,#projectSectionContent>.section-header p,#pageContent .panel-header h2+div{color:#344f68!important}
+#pageContent .alm-project-row{background:#d6e5f3;border-color:var(--sea-line)}
+#pageContent .alm-project-progress{background:#adcade}
+#pageContent .alm-project-progress>div{background:linear-gradient(90deg,#1662ab,#008a7a)!important}
+body #pageContent .panel-header+div[style*="grid-template-columns"]:has(>button[onclick*="showProjectSection"]){
+  background:#d3e2f0!important;gap:10px!important;padding:14px!important
+}
+#pageContent button[onclick*="showProjectSection"]{--tile:#bfdafa;--edge:#265bac;--text:#103971}
+#pageContent button:is([onclick*="'reports'"],[onclick*="'weeklyReports'"],[onclick*="'todoList'"]){--tile:#abe6db;--edge:#057469;--text:#064943}
+#pageContent button:is([onclick*="'payments'"],[onclick*="'variations'"],[onclick*="'boq'"]){--tile:#ffe1a3;--edge:#ae650d;--text:#653708}
+#pageContent button:is([onclick*="'equipment'"],[onclick*="'manpower'"],[onclick*="'subcontractors'"]){--tile:#d9d1f7;--edge:#61559b;--text:#392f6c}
+body #pageContent .panel-header+div[style*="grid-template-columns"]>button.btn-secondary[onclick*="showProjectSection"]{
+  background:var(--tile)!important;color:var(--text)!important;font-size:12px!important;
+  border-color:color-mix(in srgb,var(--edge) 32%,var(--tile))!important;
+  box-shadow:0 3px 7px #112e4d0e!important
+}
+body #pageContent .panel-header+div[style*="grid-template-columns"]>button.btn-secondary[onclick*="showProjectSection"]::before{
+  background:var(--edge);opacity:1;width:4px
+}
+body #pageContent .panel-header+div[style*="grid-template-columns"]>button.btn-secondary[onclick*="showProjectSection"]:is(:hover,:focus-visible,:active){
+  color:white!important;background:var(--text)!important;border-color:var(--text)!important
+}
+body #pageContent .stats .stat-card{--tone:#c6def7;--line:#2562aa;background:var(--tone)!important;border:1px solid #132e481a!important;border-top:3px solid var(--line)!important}
+body #pageContent .stat-card:nth-child(4n+2){--tone:#bde8de;--line:#077b6d}
+body #pageContent .stat-card:nth-child(4n+3){--tone:#dcd9f9;--line:#6058a4}
+body #pageContent .stat-card:nth-child(4n+4){--tone:#ffe6b6;--line:#bb7207}
+#pageContent .stat-card .label{color:#314763!important}
+#pageContent .stat-card .number{color:#0c2846!important}
+body #pageContent table thead th,#weeklyReportModal table thead th{
+  background:#183c61!important;color:#f3f9ff!important;border-color:#365879!important
+}
+body #pageContent table tbody tr:nth-child(odd)>td:not([style*="background"]),#weeklyReportModal tbody tr:nth-child(odd)>td:not([style*="background"]){background:#f2f7fc}
+body #pageContent table tbody tr:nth-child(even)>td:not([style*="background"]),#weeklyReportModal tbody tr:nth-child(even)>td:not([style*="background"]){background:#d9e8f6}
+body #pageContent table tbody tr:hover>td:not([style*="background"]){background:#c2e9e5}
+body #pageContent table td{border-color:#c4d6e8}
+body .modal-overlay .modal-header{background:var(--sea-band)!important;border-bottom:3px solid var(--sea-gold)}
+body .modal-overlay .modal-header h2,body .modal-overlay .modal-header .close{color:white!important}
+body .modal-overlay .modal-header h2+div{color:#d6e8fa!important}
+body .modal-overlay .modal-body,body #weeklyReportModal .modal-body,body #almUserAdminModal .almua-panel{background:#d6e5f2}
+body .modal-overlay .modal-footer{background:#c0d6ea}
+body #almUserAdminModal .almua-user,body #almUserAdminModal form{background:#edf4fa;border-left:4px solid var(--sea-teal)}
+body #almUserAdminModal .almua-projects label{background:#d4e7f8;color:#15395f}
+body #weeklyReportModal .modal-body>div[style*="margin-bottom:25px"]{background:#e9f2fc;border-color:#bfd3e5}
+body #weeklyReportModal .modal-body h3{padding:9px 12px;border-radius:6px;background:#183f66;color:#fff!important;border-left-color:#ffca67}
+body #weeklyPlan{background:#b8dfdc;border-color:#8cc3bd}
+body #weeklyPlan .wp-line h3{background:#066560}
+body #weeklyPlan small{color:#fff}
+body #weeklyPlan .wp-item{background:#e2effb}
+body #weeklyPlan #wp-add{background:#0a4653;color:white}
+body #wp-history{border-color:#78b1b1}
+body :is(.app,.modal-overlay,#almAuthGate,#almUserAdminModal) :is(input,select,textarea):not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]):not([type=submit]){
+  background-color:#f6faff;border-color:#9db7d1;color:#102c49
+}
+body :is(button,a,input,select,textarea):focus-visible{outline:3px solid #03989d!important;outline-offset:2px}
+@media(max-width:920px){
+  body #pageContent .panel-header+div[style*="grid-template-columns"]:has(>button[onclick*="showProjectSection"]){grid-template-columns:repeat(2,minmax(0,1fr))!important;padding:9px!important;gap:7px!important}
+  body #pageContent .panel-header+div[style*="grid-template-columns"]>button.btn-secondary[onclick*="showProjectSection"]{min-width:0;white-space:normal;padding:9px 4px!important}
+}
+}
