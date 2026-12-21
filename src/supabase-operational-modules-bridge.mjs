@@ -129,10 +129,15 @@ async function syncStages(ctx,variation){
 }
 let syncChain=Promise.resolve();
 let installing=false;
-function queueSync(projectId){
+function queueSync(projectId,includePayments=false){
  syncChain=syncChain.then(async()=>{
   const ctx=projectContext(projectId);if(!ctx)return;
   for(const table of TABLES){
+   if(table==='payments'&&!includePayments){
+     const drafts=localArray(ctx.project,table).filter(row=>!row._almSupabaseId);
+     if(drafts.length)await syncRows(ctx,table,drafts);
+     continue;
+   }
    const rows=localArray(ctx.project,table);
    await syncRows(ctx,table,rows);
    if(table==="variations") for(const variation of rows) await syncStages(ctx,variation);
@@ -241,7 +246,7 @@ function wrap(name,projectArg=0){
     console.error("ALM explicit cloud delete failed:",error);
     window.dispatchEvent(new CustomEvent("alm:sync-error",{detail:{message:error?.message||String(error)}}));
    }
-   if(pid!==undefined) await queueSync(pid);
+   if(pid!==undefined) await queueSync(pid,['addPaymentRow','updatePaymentField','updatePaymentAmount','deletePayment'].includes(name));
    return value;
   };
   const result=original.apply(this,args);
@@ -273,9 +278,10 @@ function install(){
   })
   .finally(()=>{installing=false;});
 }
-window.addEventListener("alm:authenticated",install);
+// Load only after the project master list has replaced the cached projects.
 window.addEventListener("alm:projects-loaded",install);
 if(window.almSession) install();
+
 
 // Export pure field mappers for isolated schema-contract tests.
 export { mapToDb, mapFromDb };
