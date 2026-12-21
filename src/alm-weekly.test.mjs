@@ -36,7 +36,7 @@ test('Only the preceding week of this project contributes planned activities',()
   assert.deepEqual(reviewFor(project,{},6),[]);
   assert.deepEqual(reviewFor({weeklyReports:[]},{},5),[]);
   assert.deepEqual(reviewFor(project,{},5,prior),[]);
-  assert.match(html(project,prior),/Next week’s plan/);
+  assert.match(html(project,prior),/Planning for next week/);
   assert.match(html(project,{weekNumber:5}),/1 pending/);
 });
 test('No requires both a reason and a time recovery strategy',()=>{
@@ -60,4 +60,15 @@ test('Operational mapper round trip preserves approval, plan and review',async()
   const reviewApproval={preparedBy:{name:'Engineer'},workPlan:{sourceWeek:4,review:[{...activity,answer:'Yes'}],next:[activity]}};
   const db=mapToDb('weekly_reports',{id:'demo',weekNumber:5,reviewApproval});
   assert.deepEqual(mapFromDb('weekly_reports',JSON.parse(JSON.stringify(db))).reviewApproval,reviewApproval);
+});
+test('Both planning headings appear on legacy reports, first week and explicit no-work reports',()=>{
+  for(const r of [{weekNumber:1},{weekNumber:3,reviewApproval:{}},{weekNumber:4,reviewApproval:{workPlan:{noWork:true}}}]){
+    const page=html({},r);
+    for(const heading of ['Previous week’s plan · Activities accomplished','Planning for next week']){
+      assert.equal(page.split(heading).length,2);
+      assert.ok(page.indexOf(heading)<page.indexOf('Site conditions'));
+    }
+    assert.ok(!page.includes('>No</span>'));
+    assert.ok(page.includes(r.weekNumber===4?'No work scheduled.':'No plan recorded for next week.'));
+  }
 });
