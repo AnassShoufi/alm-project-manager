@@ -7,7 +7,7 @@
 <main><h1>Project finance</h1><nav><label>Project<select id="project"></select></label><label>Financial records<select id="kind"></select></label><button id="reload">Refresh</button></nav>
 <div role="status" id="status">Checking access…</div><section id="list"></section></main>
 <dialog id="edit"><form id="form"><small id="caption"></small><h2 id="title"></h2><div id="fields"></div><p role="alert" id="error"></p><footer><button type="button" id="cancel">Cancel</button><button class="primary" id="save">Save changes</button></footer></form></dialog>
-<script type="module">
+<script src="./src/alm-fx.js?v=1"></script><script type="module">
 import {loginState,addChangeButton} from './src/alm-passwords.mjs';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { ALM_SUPABASE_URL,ALM_SUPABASE_PUBLISHABLE_KEY } from './src/supabase-auth-gateway.mjs';
@@ -28,13 +28,14 @@ function render(){
  $('status').textContent=selected.length+' financial records · '+($('project').selectedOptions[0]?.text||'All projects');
  for(const r of selected){
   const a=el('article',''),head=el('div',''),info=el('div',''),b=el('button','Edit amounts'),dl=el('dl','');
-  head.className='row';info.append(el('small',projectName(r)+' · '+kinds[r.kind]+' · '+(r.currency||'Currency unset')),el('strong',r.label||kinds[r.kind]));
+  head.className='row';info.append(el('small',projectName(r)+' · '+kinds[r.kind]+' · '+(r.currency||'NGN')),el('strong',r.label||kinds[r.kind]));
   b.onclick=()=>openEditor(r);head.append(info,b);a.append(head);
   for(const [k,v] of Object.entries(r.amounts)){
    const text=v==null?'—':k.endsWith('_date')?v:String(v).replace(/\B(?=(\d{3})+(?!\d))/g,',');
    const pair=el('div','');pair.append(el('dt',label(k)),el('dd',text));dl.append(pair)
   }
-  a.append(dl);if(r.summary)a.append(el('small',r.summary));list.append(a)
+  a.append(dl);
+  if(r.kind==='payments'&&r.currency==='USD')a.append(el('strong',almFX.description({...r,paymentReceived:r.amounts.payment_received})));if(r.summary)a.append(el('small',r.summary));list.append(a)
  }
 }
 async function load(){
@@ -49,11 +50,20 @@ async function load(){
  finally{$('reload').disabled=false}
 }
 function openEditor(r){
- editing=r;$('caption').textContent=projectName(r)+' · '+kinds[r.kind]+' · '+(r.currency||'Currency unset');
+ editing={...r};$('caption').textContent=projectName(r)+' · '+kinds[r.kind]+' · '+(r.currency||'NGN');
  $('title').textContent=r.label;$('fields').replaceChildren();$('error').textContent='';
  for(const [k,v] of Object.entries(r.amounts)){
   const l=el('label',label(k)),i=document.createElement('input');i.name=k;
   if(k.endsWith('_date'))i.type='date';else{i.type='text';i.inputMode='decimal';i.pattern='[0-9]{1,18}([.][0-9]{1,2})?';i.required=true}
+  if(k==='payment_received'&&r.currency==='USD'&&r.kind==='payments'){
+   i.readOnly=true;
+   const btn=el('button','Enter / edit payment');btn.type='button';
+   const preview=el('small',almFX.description({...r,paymentReceived:v}));
+   btn.onclick=()=>almFX.editor({...editing,paymentReceived:i.value},data=>{
+     Object.assign(editing,data);i.value=data.paymentReceived;preview.textContent=almFX.description(data);
+   });
+   l.append(preview,btn);
+  }
   i.value=v??'';l.append(i);$('fields').append(l)
  }
  $('edit').showModal()
@@ -63,6 +73,8 @@ $('edit').oncancel=e=>{if($('save').disabled)e.preventDefault()};
 $('form').onsubmit=async e=>{
  e.preventDefault();if($('save').disabled)return;const r=editing;
  const patch=Object.fromEntries([...new FormData(e.target)].map(([k,v])=>[k,v||null]));
+ if(r.kind==='payments'&&r.currency==='USD'&&r.paymentReceived!==undefined)
+   Object.assign(patch,{receipt_currency:r.receiptCurrency,receipt_amount:r.receiptAmount,exchange_rate:r.exchangeRate});
  if(Object.keys(patch).every(k=>patch[k]===r.amounts[k])){$('edit').close();return}
  $('cancel').disabled=$('save').disabled=true;
  try{
