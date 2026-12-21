@@ -72,3 +72,25 @@ test('Both planning headings appear on legacy reports, first week and explicit n
     assert.ok(page.includes(r.weekNumber===4?'No work scheduled.':'No plan recorded for next week.'));
   }
 });
+
+test('Marine is opt-in and shows the same weekly content, totals and controls',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const {runInNewContext}=await import('node:vm');
+  const code=readFileSync(new URL('./alm-weekly.js',import.meta.url),'utf8');
+  const page=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+  const start=page.indexOf('if(new URLSearchParams(location.search)');
+  const setup=page.slice(start,page.indexOf('</script>',start));
+  const r={weekNumber:3,manpower:[{planned:8,actual:6}],equipment:[{planned:2,actual:2}],reviewApproval:{workPlan:{next:[activity]}}};
+  for(const [search,enabled] of [['',false],['?theme=other',false],['?theme=marine',true]]){
+    const links=[];
+    const context={location:{search},URLSearchParams,document:{documentElement:{dataset:{}},createElement:()=>({}),head:{appendChild:link=>links.push(link)}}};
+    runInNewContext(setup,context);
+    runInNewContext(code,context);
+    const view=context.almWeekly.html({},r);
+    assert.equal(links.length,Number(enabled));
+    if(enabled)assert.match(links[0].href,/alm-marine\.css/);
+    assert.equal(view.includes('#63f1cd'),enabled);
+    assert.match(view,/75%/);
+    assert.equal(view.split('<body>')[1].replace(/<[^>]+>/g,''),html({},r).split('<body>')[1].replace(/<[^>]+>/g,''));
+  }
+});
