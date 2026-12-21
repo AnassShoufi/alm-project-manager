@@ -7,7 +7,7 @@
 <main><h1>Project finance</h1><nav><label>Project<select id="project"></select></label><label>Financial records<select id="kind"></select></label><button id="reload">Refresh</button></nav>
 <div role="status" id="status">Checking access…</div><section id="list"></section></main>
 <dialog id="edit"><form id="form"><small id="caption"></small><h2 id="title"></h2><div id="fields"></div><p role="alert" id="error"></p><footer><button type="button" id="cancel">Cancel</button><button class="primary" id="save">Save changes</button></footer></form></dialog>
-<script src="./src/alm-fx.js?v=1"></script><script type="module">
+<script src="./src/alm-fx.js?v=3"></script><script type="module">
 import {loginState,addChangeButton} from './src/alm-passwords.mjs';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { ALM_SUPABASE_URL,ALM_SUPABASE_PUBLISHABLE_KEY } from './src/supabase-auth-gateway.mjs';
@@ -60,8 +60,8 @@ function openEditor(r){
    const btn=el('button','Enter / edit payment');btn.type='button';
    const preview=el('small',almFX.description({...r,paymentReceived:v}));
    btn.onclick=()=>almFX.editor({...editing,paymentReceived:i.value},data=>{
-     Object.assign(editing,data);i.value=data.paymentReceived;preview.textContent=almFX.description(data);
-   });
+     Object.assign(editing,data);i.value=data.paymentReceived;preview.textContent=almFX.description(data)+" · Click Save to confirm.";
+   },"Apply to form");
    l.append(preview,btn);
   }
   i.value=v??'';l.append(i);$('fields').append(l)
