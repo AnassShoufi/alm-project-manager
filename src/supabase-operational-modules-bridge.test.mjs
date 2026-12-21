@@ -80,3 +80,28 @@ test('Two rapid variation deletes wait for a pending stage update and use parent
   assert.deepEqual(calls,['patch','saved','delete A','delete B']);assert.deepEqual(errors,[]);
  }finally{resume.resolve();globalThis.window=prior}
 });
+
+test('USD background edits never replay stale payment or stage receipts',async()=>{
+ const prior=globalThis.window;
+ const p={id:1,currency:'USD',_supabaseId:'project'},patches=[],errors=[];
+ const ready=Promise.withResolvers(),synced=Promise.withResolvers();
+ const cash={receipt_currency:'NGN',receipt_amount:150000,exchange_rate:1500,payment_received:100};
+ const records={payments:[{...mapToDb('payments',{id:'p'}),id:'receipt',...cash}],variations:[{...mapToDb('variations',{id:'v'}),id:'variation'}]};
+ const stage={...cash,id:'child',legacy_stage_id:'s',invoice_value:120,wht_amount:0,invoice_date:null,received_date:null,file_id:null,file_name:null,file_type:null};
+ const repo={listProject:async table=>records[table]||[],listVariationPaymentStages:async()=>[stage],
+ updateVariationPaymentStage:async(pid,id,sid,patch)=>{patches.push(patch);return {...stage,...patch}},
+ updateProject:async(table,pid,id,patch)=>patches.push(patch)};
+ let loaded=false;
+ globalThis.window={projects:[p],almSession:{profile:{is_active:true}},almRuntime:{getRepository:()=>repo},
+ addEventListener(){},dispatchEvent(e){if(e.type==='alm:sync-error')errors.push(e.detail);
+ if(e.type==='alm:sync-success'||errors.length)(loaded?synced:ready).resolve()},
+ updatePaymentField(){
+ for(const row of [p.payments[0],p.variations[0].paymentStages[0]])Object.assign(row,{invoiceValue:130,paymentReceived:42,receiptAmount:null,exchangeRate:null,receiptCurrency:null});
+ }};
+ try{
+  await import('./supabase-operational-modules-bridge.mjs?receipt-isolation');
+  await ready.promise;loaded=true;
+  window.updatePaymentField(1);await synced.promise;
+  assert.deepEqual(errors,[]);assert.deepEqual(patches,[{invoice_value:130},{invoice_value:130}]);
+ }finally{globalThis.window=prior}
+});
