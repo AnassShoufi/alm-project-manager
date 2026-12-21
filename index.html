@@ -7706,6 +7706,15 @@ html.alm-auth-pending body>*:not(#almAuthGate):not(#almAuthSignOut){visibility:h
 #almAuthSignOut{position:fixed;right:14px;top:14px;z-index:1500;border:0;border-radius:7px;padding:8px 12px;background:#17243a;color:#fff;cursor:pointer;display:none}
 </style>
 
+<style>
+#weeklyReportModal .modal{width:min(1140px,95vw)!important}
+#weeklyReportModal .modal-body{padding:14px 18px;background:#f2f6fa}
+#weeklyReportModal .modal-body>div[style*="margin-bottom:25px"]{padding:12px;background:white;border:1px solid #dbe4ef;border-radius:10px;margin-bottom:12px!important}
+#weeklyReportModal .modal-body h3{border-left:4px solid #078877;padding-left:9px;font-size:16px;margin:0 0 10px!important}
+#weeklyReportModal .form-grid{gap:10px}
+@media(min-width:960px){#weeklyReportModal .modal-body>div:first-child .form-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+</style>
+<script src="./src/alm-weekly.js?v=1"></script>
 <script src="./src/alm-fx.js?v=3"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
@@ -31374,8 +31383,7 @@ function renderWeeklyReportsSection(project){
         ).length;
 
 
-    const totalReports =
-        reports.length;
+
 
 
     content.innerHTML = `
@@ -31410,244 +31418,13 @@ function renderWeeklyReportsSection(project){
  </div>
 
 
-        <!-- PREVIOUS WEEKLY REPORTS ARCHIVE -->
-
-        <div class="panel" style="
-            margin-bottom:20px;
-            border-left:4px solid #0d6efd;
-        ">
-
-            <div class="panel-header">
-
-                <div>
-
-                    <h2>
-                        📁 Previous Weekly Reports Archive
-                    </h2>
-
-                    <div style="
-                        margin-top:4px;
-                        color:#708096;
-                        font-size:12px;
-                    ">
-                        Historical weekly reports created before ERP implementation
-                    </div>
-
-                </div>
-
-
-                ${
-                    project.weeklyReportsArchive &&
-                    project.weeklyReportsArchive.googleDriveUrl
-
-                    ?
-
-                    `
-                    <button
-                        class="btn btn-primary"
-                        onclick="
-                            window.openPreviousWeeklyReportsArchive(
-                                '${project.id}'
-                            );
-                        "
-                    >
-                        📂 Open Archive
-                    </button>
-                    `
-
-                    :
-
-                    `
-                    <button
-                        class="btn btn-secondary"
-                        onclick="
-                            window.configurePreviousWeeklyReportsArchive(
-                                '${project.id}'
-                            );
-                        "
-                    >
-                        ⚙ Configure Archive
-                    </button>
-                    `
-                }
-
-            </div>
-
-
-            <div style="
-                padding:18px 20px;
-                display:grid;
-                grid-template-columns:
-                    minmax(180px,220px) 1fr;
-                gap:15px;
-                align-items:center;
-            ">
-
-
-                <div>
-
-                    <div style="
-                        color:#708096;
-                        font-size:12px;
-                        margin-bottom:5px;
-                    ">
-                        ERP Go-Live Date
-                    </div>
-
-                    <strong>
-
-                        ${
-                            project.weeklyReportsArchive &&
-                            project.weeklyReportsArchive.goLiveDate
-
-                            ?
-
-                            weeklyReportDate(
-                                project.weeklyReportsArchive.goLiveDate
-                            )
-
-                            :
-
-                            "Not Set"
-                        }
-
-                    </strong>
-
-                </div>
-
-
-                <div>
-
-                    <div style="
-                        color:#708096;
-                        font-size:12px;
-                        margin-bottom:5px;
-                    ">
-                        Archive Location
-                    </div>
-
-
-                    ${
-                        project.weeklyReportsArchive &&
-                        project.weeklyReportsArchive.googleDriveUrl
-
-                        ?
-
-                        `
-                        <div style="
-                            display:flex;
-                            align-items:center;
-                            gap:10px;
-                        ">
-
-                            <span style="
-                                color:#334155;
-                                overflow:hidden;
-                                text-overflow:ellipsis;
-                                white-space:nowrap;
-                            ">
-                                ${weeklyReportEscape(
-                                    project.weeklyReportsArchive.googleDriveUrl
-                                )}
-                            </span>
-
-                            <button
-                                class="action-btn"
-                                onclick="
-                                    window.configurePreviousWeeklyReportsArchive(
-                                        '${project.id}'
-                                    );
-                                "
-                            >
-                                Edit
-                            </button>
-
-                        </div>
-                        `
-
-                        :
-
-                        `
-                        <span style="
-                            color:#94a3b8;
-                        ">
-                            No Google Drive archive configured.
-                        </span>
-                        `
-                    }
-
-                </div>
-
-            </div>
+         ${almWeekly.summary(project,sortedReports,draftCount)}
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin:10px 0 14px;font-size:12px;color:#536783">
+            <strong>Previous reports</strong>
+            ${project.weeklyReportsArchive?.goLiveDate ? ' · ERP since '+weeklyReportEscape(weeklyReportDate(project.weeklyReportsArchive.goLiveDate)) : ''}
+            ${project.weeklyReportsArchive?.googleDriveUrl ? `<button class="action-btn" onclick="window.openPreviousWeeklyReportsArchive('${project.id}')">Open archive</button>` : ''}
+            <button class="action-btn" onclick="window.configurePreviousWeeklyReportsArchive('${project.id}')">Configure archive</button>
         </div>
-
-
-        <!-- SUMMARY -->
-
-        <div style="
-            display:grid;
-            grid-template-columns:
-                repeat(3,1fr);
-            gap:15px;
-            margin-bottom:25px;
-        ">
-
-
-            <div class="stat-card">
-
-                <div class="label">
-                    Total Weekly Reports
-                </div>
-
-                <div class="number">
-                    ${totalReports}
-                </div>
-
-            </div>
-
-
-            <div class="stat-card">
-
-                <div class="label">
-                    Draft Reports
-                </div>
-
-                <div class="number">
-                    ${draftCount}
-                </div>
-
-            </div>
-
-
-            <div class="stat-card">
-
-                <div class="label">
-                    Latest Week
-                </div>
-
-                <div class="number">
-
-                    ${
-                        sortedReports.length
-                        ?
-                        "W" +
-                        (
-                            sortedReports[0]
-                                .report
-                                .weekNumber
-                        )
-                        :
-                        "-"
-                    }
-
-                </div>
-
-            </div>
-
-
-        </div>
-
-
         ${
             sortedReports.length === 0
 
@@ -31878,6 +31655,7 @@ function renderWeeklyReportsSection(project){
                                                         </button>
 
 
+                                                        <button class="action-btn" style="color:#fff;background:#126c75" onclick="window.printWeeklyReport('${project.id}',${index},true)">Preview</button>
                                                         <button
                                                             class="action-btn"
                                                             onclick="
@@ -38312,444 +38090,28 @@ function(input){
    PRINT WEEKLY REPORT - PROFESSIONAL CLIENT PRESENTATION
 ===================================================== */
 
-window.printWeeklyReport =
-function(projectId, index){
-
-    const project =
-        projects.find(
-            p => String(p.id) === String(projectId)
-        );
-
-    if(!project){
-        return;
-    }
-
+window.printWeeklyReport = function(projectId,index,preview=false){
+    const project = projects.find(p=>String(p.id)===String(projectId));
+    if(!project) return;
     ensureWeeklyReports(project);
-
     const report = project.weeklyReports[index];
-
-    if(!report){
-        return;
-    }
-
-    const esc = value =>
-        weeklyReportEscape(
-            value === null || value === undefined ? "" : value
-        );
-
-    const date = value =>
-        weeklyReportDate(value || "-");
-
-    const companyLogo =
-        localStorage.getItem("alm_company_logo") || "";
-
-    const logoHtml = companyLogo
-        ? `<img class="cover-logo" src="${companyLogo}" alt="Company Logo">`
-        : `<div class="fallback-logo">ALM</div>`;
-
-    const headerLogoHtml = companyLogo
-        ? `<img class="header-logo" src="${companyLogo}" alt="Company Logo">`
-        : `<div class="header-fallback">ALM Project Manager</div>`;
-
-    const weatherDays = [
-        "Saturday","Sunday","Monday","Tuesday",
-        "Wednesday","Thursday","Friday"
-    ];
-
-    const weatherRows = weatherDays.map(day => `
-        <tr>
-            <td><strong>${esc(day)}</strong></td>
-            <td>${esc((report.weather && report.weather[day]) || "-")}</td>
-            <td>${day === "Sunday" || day === "Monday"
-                ? "Rain stoppage / site condition"
-                : "-"}</td>
-        </tr>
-    `).join("");
-
-    const workRows =
-        (Array.isArray(report.workProgress) ? report.workProgress : [])
-        .map(item => `
-            <tr>
-                <td>${esc(item.activity || "-")}</td>
-                <td>${esc(item.location || "-")}</td>
-                <td class="center progress-value">${item.progress === "" || item.progress === undefined ? "-" : esc(item.progress) + "%"}</td>
-                <td>${esc(item.remarks || "-")}</td>
-            </tr>
-        `).join("");
-
-    const manpowerRows =
-        (Array.isArray(report.manpower) ? report.manpower : [])
-        .map(item => `
-            <tr>
-                <td>${esc(item.trade || "-")}</td>
-                <td class="center">${esc(item.planned === "" ? "-" : item.planned)}</td>
-                <td class="center">${esc(item.actual === "" ? "-" : item.actual)}</td>
-                <td>${esc(item.remarks || "-")}</td>
-            </tr>
-        `).join("");
-
-    const equipmentRows =
-        (Array.isArray(report.equipment) ? report.equipment : [])
-        .map(item => `
-            <tr>
-                <td>${esc(item.name || "-")}</td>
-                <td class="center">${esc(item.planned === "" ? "-" : item.planned)}</td>
-                <td class="center">${esc(item.actual === "" ? "-" : item.actual)}</td>
-                <td>${esc(item.remarks || "-")}</td>
-            </tr>
-        `).join("");
-
-    const materialRows =
-        (Array.isArray(report.materials) ? report.materials : [])
-        .map(item => `
-            <tr>
-                <td><strong>${esc(item.name || "-")}</strong></td>
-                <td class="center">${esc(item.unit || "-")}</td>
-                <td class="num">${esc(item.availableFromPreviousWeek === undefined ? "0" : item.availableFromPreviousWeek)}</td>
-                <td class="num">${esc(item.planned === "" ? "-" : item.planned)}</td>
-                <td class="num">${esc(item.delivered === "" ? "-" : item.delivered)}</td>
-                <td class="num">${esc(item.used === "" ? "-" : item.used)}</td>
-                <td class="num balance-cell">${esc(item.balance === "" ? "-" : item.balance)}</td>
-                <td>${esc(item.remarks || "-")}</td>
-            </tr>
-        `).join("");
-
-    const issueRows =
-        (Array.isArray(report.siteIssues) ? report.siteIssues : [])
-        .map(item => `
-            <tr>
-                <td><strong>${esc(item.activity || "-")}</strong></td>
-                <td>${esc(item.description || "-")}</td>
-                <td class="center">${esc(item.impact || "-")}</td>
-                <td>${esc(item.responsibleParty || "-")}</td>
-                <td>${esc(item.requiredAction || "-")}</td>
-                <td class="center">${date(item.targetDate)}</td>
-                <td class="center"><span class="status-pill status-${String(item.status || "Open").toLowerCase().replace(/\s+/g,"-")}">${esc(item.status || "Open")}</span></td>
-            </tr>
-        `).join("");
-
-    const hse = report.hse || {};
-
-    const incidentRows =
-        (Array.isArray(hse.incidents) ? hse.incidents : [])
-        .map(item => `
-            <tr>
-                <td><strong>${esc(item.incident || "-")}</strong></td>
-                <td>${date(item.date)}</td>
-                <td>${esc(item.location || "-")}</td>
-                <td>${esc(item.description || "-")}</td>
-                <td>${esc(item.immediateAction || "-")}</td>
-                <td class="center"><span class="status-pill status-${String(item.status || "Open").toLowerCase().replace(/\s+/g,"-")}">${esc(item.status || "Open")}</span></td>
-            </tr>
-        `).join("");
-
-    const observationRows =
-        (Array.isArray(hse.observations) ? hse.observations : [])
-        .map(item => `
-            <tr>
-                <td><strong>${esc(item.observation || "-")}</strong></td>
-                <td>${date(item.date)}</td>
-                <td>${esc(item.location || "-")}</td>
-                <td>${esc(item.riskFinding || "-")}</td>
-                <td>${esc(item.recommendedAction || "-")}</td>
-                <td class="center"><span class="status-pill status-${String(item.status || "Open").toLowerCase().replace(/\s+/g,"-")}">${esc(item.status || "Open")}</span></td>
-            </tr>
-        `).join("");
-
-    const correctiveRows =
-        (Array.isArray(hse.correctiveActions) ? hse.correctiveActions : [])
-        .map(item => `
-            <tr>
-                <td>${esc(item.relatedTo || "-")}</td>
-                <td><strong>${esc(item.correctiveAction || "-")}</strong></td>
-                <td>${esc(item.responsibleParty || "-")}</td>
-                <td>${date(item.targetDate)}</td>
-                <td class="center"><span class="status-pill status-${String(item.status || "Open").toLowerCase().replace(/\s+/g,"-")}">${esc(item.status || "Open")}</span></td>
-            </tr>
-        `).join("");
-
-    const photos =
-        Array.isArray(report.progressPhotos)
-        ? report.progressPhotos
-        : [];
-
-    const sectionTitle = (number, title, color) => `
-        <div class="section-title" style="--section-color:${color};">
-            <span class="section-number">${number}</span>
-            <span>${title}</span>
-        </div>
-    `;
-
-    const table = (headers, rows, emptyText="No records for this reporting period.") => `
-        <table class="report-table">
-            <thead><tr>${headers.map(h => `<th>${h}</th>`).join("")}</tr></thead>
-            <tbody>
-                ${rows || `<tr><td colspan="${headers.length}" class="empty-cell">${emptyText}</td></tr>`}
-            </tbody>
-        </table>
-    `;
-
-    const pageHeader = `
-        <div class="page-header">
-            <div class="header-brand">${headerLogoHtml}</div>
-            <div class="header-meta">
-                <strong>${esc(project.name || "Project")}</strong>
-                <span>Weekly Report ${esc(report.weekNumber || "-")}</span>
-                <span>${date(report.startDate)} – ${date(report.endDate)}</span>
-            </div>
-        </div>
-    `;
-
-    const pageFooter = `
-        <div class="page-footer">
-            <span>AL-MANSOUR ENGINEERING &amp; CONTRACTING LTD. | Confidential</span>
-            <span>${esc(project.name || "Project")} | Weekly Report ${esc(report.weekNumber || "-")}</span>
-        </div>
-    `;
-
-    const photoPages = [];
-    for(let i = 0; i < photos.length; i += 2){
-        const pair = photos.slice(i, i + 2);
-        photoPages.push(`
-            <div class="print-page">
-                ${pageHeader}
-                ${sectionTitle("9", "PROGRESS PHOTOGRAPHS", "#f59e0b")}
-                <div class="photo-grid">
-                    ${pair.map((photo, localIndex) => {
-                        const photoNo = i + localIndex + 1;
-                        return `
-                            <div class="photo-card">
-                                <div class="photo-topline">
-                                    <strong>PHOTO ${String(photoNo).padStart(2,"0")}</strong>
-                                    <span>${date(photo.date)}</span>
-                                </div>
-                                <img src="${photo.image || ""}" alt="Progress Photo ${photoNo}">
-                                <div class="photo-caption">
-                                    <div class="photo-title">${esc(photo.activity || "Site Progress")}</div>
-                                    <div><strong>Location:</strong> ${esc(photo.location || "-")}</div>
-                                    ${photo.remarks ? `<div><strong>Remarks:</strong> ${esc(photo.remarks)}</div>` : ""}
-                                </div>
-                            </div>
-                        `;
-                    }).join("")}
-                </div>
-                ${pageFooter}
-            </div>
-        `);
-    }
-
-    if(!photos.length){
-        photoPages.push(`
-            <div class="print-page">
-                ${pageHeader}
-                ${sectionTitle("9", "PROGRESS PHOTOGRAPHS", "#f59e0b")}
-                <div class="empty-photo">No progress photographs were added for this reporting period.</div>
-                ${pageFooter}
-            </div>
-        `);
-    }
-
-    const review = report.reviewApproval || {};
-    const prepared = review.preparedBy || {};
-    const reviewed = review.reviewedBy || {};
-    const approved = review.approvedBy || {};
-
-    const printWindow = window.open("", "_blank");
-
-    if(!printWindow){
-        alert("Please allow pop-ups to print the Weekly Report.");
-        return;
-    }
-
-    printWindow.document.open();
-    printWindow.document.write(`
-<!DOCTYPE html>
-<html>
-<head>
-<meta charset="UTF-8">
-<title>${esc(project.name || "Project")} - Weekly Report ${esc(report.weekNumber || "")}</title>
-<style>
-@page{size:A4 portrait;margin:8mm 9mm 9mm 9mm;}
-*{box-sizing:border-box;}
-html,body{margin:0;padding:0;background:#fff;color:#17243a;font-family:Arial,Helvetica,sans-serif;font-size:10px;line-height:1.42;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
-body{padding:0;}
-.print-toolbar{display:flex;justify-content:flex-end;gap:8px;padding:8px 0 10px;border-bottom:1px solid #d7dee7;margin-bottom:8px;}
-.print-toolbar button{border:0;border-radius:6px;padding:9px 16px;font-size:11px;font-weight:700;cursor:pointer;}
-.btn-print{background:#0d3b66;color:#fff;}.btn-close{background:#edf2f7;color:#17243a;}
-.print-page{position:relative;height:272mm;min-height:272mm;max-height:272mm;overflow:hidden;page-break-after:always;break-after:page;padding:0 0 9mm;background:#fff;}
-.print-page:last-child{page-break-after:auto;break-after:auto;}
-.page-header{height:22mm;display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #0d3b66;margin-bottom:6mm;padding:0 2mm;}
-.header-brand{display:flex;align-items:center;min-width:55%;height:18mm;}.header-logo{max-height:17mm;max-width:72mm;object-fit:contain;object-position:left center;}.header-fallback{font-size:18px;font-weight:800;color:#0d3b66;}
-.header-meta{display:flex;flex-direction:column;align-items:flex-end;gap:2px;color:#53657a;font-size:9px;text-align:right;}.header-meta strong{font-size:11px;color:#17243a;}
-.section-title{height:11mm;display:flex;align-items:center;gap:8px;padding:0 10px;margin:0 0 4mm;border-radius:5px;background:var(--section-color);color:#fff;font-size:13px;font-weight:800;letter-spacing:.15px;}
-.section-number{display:inline-flex;width:23px;height:23px;align-items:center;justify-content:center;border-radius:50%;background:rgba(255,255,255,.22);font-size:11px;}
-.report-section{margin-bottom:5mm;}.section-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:4mm;}
-.summary-card{border:1px solid #d6e0ea;border-radius:6px;padding:10px 12px;background:#f7fbff;min-height:21mm;}.summary-label{font-size:8.5px;text-transform:uppercase;color:#66788c;font-weight:800;}.summary-value{font-size:15px;font-weight:800;color:#0d3b66;margin-top:4px;}
-.summary-meta{display:grid;grid-template-columns:1fr 1fr;gap:7px 14px;background:#f3f7fb;border-left:4px solid #1769aa;padding:10px 12px;margin-bottom:5mm;border-radius:4px;font-size:9.5px;}.summary-meta strong{color:#52657a;}
-.info-grid{display:grid;grid-template-columns:1fr 1fr;border:1px solid #d5dfe9;border-radius:7px;overflow:hidden;margin-top:7mm;}.info-item{padding:9px 12px;border-right:1px solid #d5dfe9;border-bottom:1px solid #d5dfe9;}.info-item:nth-child(even){border-right:0;}.info-label{font-size:8px;text-transform:uppercase;color:#6a7b8e;font-weight:800;}.info-value{font-size:11px;font-weight:700;color:#17243a;margin-top:3px;}
-.report-table{width:100%;border-collapse:collapse;table-layout:fixed;margin-bottom:4mm;font-size:9.2px;}.report-table th{background:#e9f1f8;color:#173d61;font-weight:800;font-size:8.5px;text-transform:uppercase;padding:7px 6px;border:1px solid #c8d4df;text-align:left;}.report-table td{padding:6px;border:1px solid #d2dce5;vertical-align:middle;word-break:break-word;}.report-table tbody tr:nth-child(even){background:#fafcff;}.center{text-align:center;}.num{text-align:right;}.strong,.balance-cell{font-weight:800;color:#0d3b66;}.progress-value{font-weight:800;color:#1769aa;}.empty-cell{text-align:center;color:#7b8795;padding:13px!important;background:#fafbfd!important;}
-.sub-title{font-size:10.5px;font-weight:800;color:#173d61;margin:4mm 0 2mm;padding-left:8px;border-left:4px solid #1769aa;}.hse-summary{display:flex;justify-content:space-between;align-items:center;border:1px solid #b9e3cd;background:#edf9f2;padding:10px 13px;border-radius:6px;margin-bottom:4mm;}.hse-summary-label{font-weight:800;color:#205d3e;}.status-box{font-size:13px;font-weight:800;color:#137447;background:#d9f3e4;border-radius:14px;padding:5px 14px;}.status-pill{display:inline-block;padding:3px 8px;border-radius:12px;font-size:8px;font-weight:800;background:#eef2f6;color:#52657a;}.status-open{background:#fee4e2;color:#b42318;}.status-in-progress{background:#fff0c2;color:#8a5b00;}.status-closed{background:#d9f3e4;color:#137447;}
-.photo-grid{display:grid;grid-template-columns:1fr 1fr;gap:7mm;}.photo-card{border:1px solid #cbd7e3;border-radius:7px;overflow:hidden;background:#fff;box-shadow:0 1px 3px rgba(16,24,40,.08);}.photo-topline{display:flex;justify-content:space-between;align-items:center;padding:7px 9px;background:#f3f7fb;color:#53657a;font-size:8.5px;}.photo-topline strong{color:#173d61;}.photo-card img{display:block;width:100%;height:88mm;object-fit:cover;background:#eef2f6;}.photo-caption{padding:8px 10px;font-size:9px;line-height:1.55;background:#fbfdff;}.photo-title{font-size:11px;font-weight:800;color:#0d3b66;margin-bottom:4px;}.empty-photo{border:1px dashed #c8d4df;border-radius:7px;padding:25mm;text-align:center;color:#738397;background:#f8fafc;}
-.cover-page{height:272mm;min-height:272mm;max-height:272mm;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;page-break-after:always;}.cover-top{border-bottom:4px solid #0d3b66;padding:3mm 2mm 5mm;display:flex;justify-content:space-between;align-items:center;}.cover-logo{max-height:24mm;max-width:85mm;object-fit:contain;}.fallback-logo{font-size:28px;font-weight:900;color:#0d3b66;border:3px solid #0d3b66;padding:7px 12px;border-radius:7px;}.cover-tag{font-size:9px;color:#5d7186;text-align:right;line-height:1.6;}.cover-hero{margin-top:10mm;border-radius:8px;overflow:hidden;background:linear-gradient(135deg,#0d3b66,#1769aa);padding:17mm 14mm;color:#fff;}.cover-hero h1{margin:0;font-size:28px;line-height:1.12;letter-spacing:.2px;}.cover-hero p{margin:7px 0 0;font-size:12px;color:#eaf3fb;}.cover-status{display:inline-block;margin-top:10px;background:#f59e0b;color:#17243a;font-weight:900;padding:5px 13px;border-radius:14px;font-size:9px;text-transform:uppercase;}.cover-accent{height:6px;background:linear-gradient(90deg,#f59e0b 0 25%,#0d3b66 25% 75%,#1b7f5b 75%);margin-top:0;}.cover-highlights{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:7mm;}.cover-highlight{padding:9px;border:1px solid #d7e1ea;border-radius:6px;background:#f7fafc;}.cover-highlight strong{display:block;color:#0d3b66;font-size:8px;text-transform:uppercase;}.cover-highlight span{display:block;font-size:11px;font-weight:800;margin-top:3px;}.cover-footer{border-top:1px solid #cdd8e3;padding-top:5px;display:flex;justify-content:space-between;font-size:8px;color:#66788c;}.cover-note{text-align:center;color:#52657a;font-size:9px;margin-top:5mm;}
-.signatures{display:grid;grid-template-columns:repeat(3,1fr);gap:8mm;margin-top:8mm;}.signature{border:1px solid #d2dce5;border-top:3px solid #0d3b66;border-radius:5px;padding:9px;min-height:38mm;background:#fbfdff;}.signature strong{font-size:10px;color:#0d3b66;}.signature-name{font-size:11px;font-weight:800;margin-top:7px;}.signature-role{font-size:9px;color:#68798b;margin-top:3px;}.approval-note{background:#f4f8fb;border-left:4px solid #1769aa;padding:10px 12px;border-radius:4px;font-size:9.5px;color:#47586a;}
-.page-footer{position:absolute;left:0;right:0;bottom:1mm;border-top:1px solid #d9e2ea;padding-top:4px;display:flex;justify-content:space-between;font-size:7.5px;color:#7b8998;}
-@media print{.print-toolbar{display:none;}body{padding:0;}.print-page{page-break-after:always;break-after:page;}.cover-page{page-break-after:always;}.report-table thead{display:table-header-group;}.report-table tr{break-inside:avoid;page-break-inside:avoid;}}
-</style>
-</head>
-<body>
-
-<div class="print-toolbar">
-    <button class="btn-print" onclick="window.print()">🖨 Print / Save PDF</button>
-    <button class="btn-close" onclick="window.close()">Close</button>
-</div>
-
-<div class="report">
-
-<!-- COVER -->
-<div class="cover-page">
-    <div>
-        <div class="cover-top">
-            <div>${logoHtml}</div>
-            <div class="cover-tag">
-                <strong>WEEKLY PROJECT PROGRESS REPORT</strong><br>
-                Project Management / Client / Consultant<br>
-                ${date(report.startDate)} – ${date(report.endDate)}
-            </div>
-        </div>
-
-        <div class="cover-hero">
-            <h1>WEEKLY PROJECT<br>PROGRESS REPORT</h1>
-            <p>Construction Progress &amp; Site Management Report</p>
-            <span class="cover-status">${esc(report.status || "Draft")}</span>
-        </div>
-
-        <div class="cover-highlights">
-            <div class="cover-highlight"><strong>Project</strong><span>${esc(project.name || "-")}</span></div>
-            <div class="cover-highlight"><strong>Report Number</strong><span>Week ${esc(report.weekNumber || "-")}</span></div>
-            <div class="cover-highlight"><strong>Project Manager</strong><span>${esc(report.projectManager || project.manager || "-")}</span></div>
-        </div>
-
-        <div class="info-grid">
-            <div class="info-item"><div class="info-label">Reporting Period</div><div class="info-value">${date(report.startDate)} – ${date(report.endDate)}</div></div>
-            <div class="info-item"><div class="info-label">Report Date</div><div class="info-value">${date(report.reportDate)}</div></div>
-            <div class="info-item"><div class="info-label">Project Starting Date</div><div class="info-value">${date(report.projectStartDate)}</div></div>
-            <div class="info-item"><div class="info-label">Overall Weather</div><div class="info-value">${esc(report.overallWeather || "-")}</div></div>
-        </div>
-    </div>
-
-    <div>
-        <div class="cover-note">Prepared for Project Management / Client / Consultant Review</div>
-        <div class="cover-accent"></div>
-        <div class="cover-footer">
-            <span>AL-MANSOUR ENGINEERING &amp; CONTRACTING LTD.</span>
-            <span>Confidential Project Document</span>
-        </div>
-    </div>
-</div>
-
-<!-- PAGE 2 -->
-<div class="print-page">
-    ${pageHeader}
-
-    ${sectionTitle("1", "EXECUTIVE SUMMARY", "#1769aa")}
-    <div class="section-grid">
-        <div class="summary-card"><div class="summary-label">Overall Weather</div><div class="summary-value">${esc(report.overallWeather || "-")}</div></div>
-        <div class="summary-card"><div class="summary-label">Rain Stoppage</div><div class="summary-value">${esc(Number(report.rainStoppageHours || 0))} hrs</div></div>
-        <div class="summary-card"><div class="summary-label">HSE Status</div><div class="summary-value">${esc(hse.status || "-")}</div></div>
-    </div>
-    <div class="summary-meta">
-        <div><strong>Reporting Period:</strong> ${date(report.startDate)} – ${date(report.endDate)}</div>
-        <div><strong>Report Date:</strong> ${date(report.reportDate)}</div>
-        <div><strong>Project Manager:</strong> ${esc(report.projectManager || project.manager || "-")}</div>
-        <div><strong>Report Status:</strong> ${esc(report.status || "Draft")}</div>
-    </div>
-
-    ${sectionTitle("2", "WEATHER & SITE CONDITIONS", "#1769aa")}
-    ${table(["Day","Weather","Remarks"], weatherRows)}
-
-    ${pageFooter}
-</div>
-
-<!-- PAGE 3 -->
-<div class="print-page">
-    ${pageHeader}
-
-    ${sectionTitle("3", "WORK PROGRESS", "#1b7f5b")}
-    ${table(["Activity / Work Item","Location","Progress This Week","Remarks"], workRows)}
-
-    ${sectionTitle("4", "MANPOWER ON SITE", "#1769aa")}
-    ${table(["Trade / Personnel","Planned","Actual","Remarks"], manpowerRows)}
-
-    ${sectionTitle("5", "EQUIPMENT / PLANT & MACHINERY", "#315b7d")}
-    ${table(["Equipment / Plant","Planned","Actual","Remarks"], equipmentRows)}
-
-    ${pageFooter}
-</div>
-
-<!-- PAGE 4 -->
-<div class="print-page">
-    ${pageHeader}
-
-    ${sectionTitle("6", "MATERIALS ON SITE / MATERIAL DELIVERIES", "#6f42c1")}
-    ${table(["Material","Unit","Previous Balance","Planned","Delivered","Used","Balance","Remarks"], materialRows)}
-
-    ${sectionTitle("7", "SITE ACTIVITIES / KEY ISSUES & DELAYS", "#d92d20")}
-    ${table(["Activity / Issue","Description","Impact","Responsible Party","Required Action","Target Date","Status"], issueRows)}
-
-    <div style="margin-top:3mm;padding:9px 12px;border-radius:6px;background:#fff7e6;border-left:4px solid #f59e0b;color:#674b16;font-size:9.5px;">
-        <strong>KEY NOTES</strong><br>
-        Review open issues, required actions and target dates before issuing the report.
-    </div>
-
-    ${pageFooter}
-</div>
-
-<!-- PAGE 5 -->
-<div class="print-page">
-    ${pageHeader}
-
-    ${sectionTitle("8", "HEALTH, SAFETY & ENVIRONMENT (HSE)", "#1b7f5b")}
-    <div class="hse-summary">
-        <span class="hse-summary-label">Overall Safety Status</span>
-        <span class="status-box">${esc(hse.status || "Good")}</span>
-    </div>
-
-    <div class="sub-title">Incidents / Accidents</div>
-    ${table(["Incident / Accident","Date","Location","Description","Immediate Action","Status"], incidentRows)}
-
-    <div class="sub-title">Safety Observations</div>
-    ${table(["Safety Observation","Date","Location","Risk / Finding","Recommended Action","Status"], observationRows)}
-
-    <div class="sub-title">Corrective Actions</div>
-    ${table(["Related To","Corrective Action","Responsible Party","Target Date","Status"], correctiveRows)}
-
-    ${sectionTitle("10", "REPORT REVIEW & APPROVAL", "#0d3b66")}
-    <div class="approval-note">This report has been prepared as the official weekly record of project progress, site conditions, resources, materials, HSE matters and photographic evidence for the stated reporting period.</div>
-
-    <div class="signatures">
-        <div class="signature"><strong>Prepared By</strong><div class="signature-name">${esc(prepared.name || "-")}</div><div class="signature-role">${esc(prepared.role || "Project Manager")}</div><div class="signature-role">Date: ${prepared.date ? esc(prepared.date) : "-"}</div></div>
-        <div class="signature"><strong>Reviewed By</strong><div class="signature-name">${esc(reviewed.name || "-")}</div><div class="signature-role">${esc(reviewed.role || "Project / Construction Management")}</div><div class="signature-role">Date: ${reviewed.date ? esc(reviewed.date) : "-"}</div></div>
-        <div class="signature"><strong>Approved By</strong><div class="signature-name">${esc(approved.name || "-")}</div><div class="signature-role">${esc(approved.role || "Client / Consultant")}</div><div class="signature-role">Date: ${approved.date ? esc(approved.date) : "-"}</div></div>
-    </div>
-
-    ${pageFooter}
-</div>
-
-${photoPages.join("")}
-
-</div>
-</body>
-</html>
-    `);
-
-    printWindow.document.close();
-
-    setTimeout(function(){
-        printWindow.focus();
-        printWindow.print();
-    },800);
+    if(!report) return;
+    let logo = '';
+    try { logo = localStorage.getItem('alm_company_logo') || ''; } catch {}
+    const html = almWeekly.html(project,report,logo);
+    const w = window.open('', '_blank');
+    if(!w){ alert('Please allow pop-ups to preview the weekly report.'); return; }
+    w.document.open();
+    w.document.write(html);
+    w.document.close();
+    const print = async () => {
+        await Promise.allSettled(Array.from(w.document.images, image=>image.decode()));
+        if(!w.closed){ w.focus(); w.print(); }
+    };
+    w.document.getElementById('print').onclick = print;
+    w.document.getElementById('close').onclick = () => w.close();
+    if(!preview) print();
 };
-
 
 /* =====================================================
    CLOSE WEEKLY REPORT MODAL
