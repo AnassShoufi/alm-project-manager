@@ -23461,6 +23461,12 @@ function showCurrencyReview(project){
      rows=await window.almRuntime.getRepository().listProject('payments',project._supabaseId,{
        columns:'id,payment_number,payment_date,invoice_value,wht_amount,payment_received,receipt_amount,receipt_currency,exchange_rate',orderBy:'created_at'
      });
+     const stageQuery=await window.almRuntime.auth.client.from('variation_payment_stages')
+       .select('id,legacy_stage_id,invoice_date,invoice_value,wht_amount,payment_received,receipt_amount,receipt_currency,exchange_rate,variations!inner(project_id,variation_number)')
+       .eq('variations.project_id',project._supabaseId).order('created_at');
+     if(stageQuery.error)throw stageQuery.error;
+     if(stageQuery.data?.length>=1000)throw Error('Cannot confirm the full stage list.');
+     rows=rows.concat((stageQuery.data||[]).map((s,i)=>({...s,id:'stage:'+s.id,payment_date:s.invoice_date,payment_number:s.variations.variation_number+' · Stage '+(i+1)})));
      if(area.ticket!==ticket||field.value!==dest)return;
      if(!Array.isArray(rows)||rows.length>=1000)throw Error('Cannot confirm the full payment list.');
      rows.sort((a,b)=>String(a.payment_number).localeCompare(String(b.payment_number),'en',{numeric:true})||a.id.localeCompare(b.id));
@@ -23643,7 +23649,8 @@ function getProjectOverviewData(project){
        VARIATIONS
     ================================================= */
 
-    let totalVariationSubmitted = 0;
+    updateAllVariationFinancialData(project);
+let totalVariationSubmitted = 0;
     let totalVariationWHT = 0;
     let totalVariationPayable = 0;
     let totalVariationReceived = 0;
@@ -23663,7 +23670,7 @@ function getProjectOverviewData(project){
         const payable =
             Math.max(
                 0,
-                submitted - wht
+                paymentDifference(submitted,wht)
             );
 
         const received =
@@ -25552,7 +25559,8 @@ if(changingCurrency){
                 const existing = projects[index];
                 if(!existing._supabaseId) throw new Error("This project has no Supabase UUID. Cloud update was stopped to avoid changing the wrong record.");
                 if(changingCurrency){
- const {data,error}=await runtime.auth.client.rpc('alm_review_currency',{pid:existing._supabaseId,previous:existing.currency||'NGN',previous_value:existing.contractValue===''?null:existing.contractValue,details:projectData,receipts:currencyPlan(existing)});
+ const reviewed=currencyPlan(existing);
+ const {data,error}=await runtime.auth.client.rpc('alm_review_currency',{pid:existing._supabaseId,previous:existing.currency||'NGN',previous_value:existing.contractValue===''?null:existing.contractValue,details:{...projectData,stageReview:Object.fromEntries(Object.entries(reviewed).filter(([id])=>id.startsWith('stage:')))},receipts:Object.fromEntries(Object.entries(reviewed).filter(([id])=>!id.startsWith('stage:')))});
  if(error&&/payments? changed/i.test(error.message)){
  await document.getElementById('contractCurrency').onchange('retry');
  throw Error('The payment list changed. Check the refreshed amounts and rates, then save again.');
@@ -46853,79 +46861,130 @@ function variationFinancialBadge(status){
    PAYMENT TOTALS
 ===================================================== */
 
-function getVariationPaymentTotals(
-    variation
-){
-
-    let invoiced = 0;
-
-    let wht = 0;
-
-    let payable = 0;
-
-    let received = 0;
-
-    (
-        variation.paymentStages ||
-        []
-    )
-    .forEach(
-        function(stage){
-
-            const invoice =
-                parseVariationMoney(
-                    stage.invoiceValue
-                );
-
-            const stageWHT =
-                parseVariationMoney(
-                    stage.whtAmount
-                );
-
-            const stagePayable =
-                Math.max(
-                    0,
-                    invoice - stageWHT
-                );
-
-            const stageReceived =
-                parseVariationMoney(
-                    stage.paymentReceived !== undefined
-                    ? stage.paymentReceived
-                    : stage.receivedValue
-                );
-
-            invoiced +=
-                invoice;
-
-            wht +=
-                stageWHT;
-
-            payable +=
-                stagePayable;
-
-            received +=
-                stageReceived;
-
-        }
-    );
-
-    return {
-
-        invoiced,
-
-        wht,
-
-        payable,
-
-        received,
-
-        outstanding:
-            payable - received
-
-    };
-
+function variationStageAmounts(stage){
+ const cents=x=>Math.round(parseVariationMoney(x)*100);
+ const gross=cents(stage.invoiceValue),tax=cents(stage.whtAmount);
+ const net=Math.max(0,gross-tax),paid=cents(stage.paymentReceived??stage.receivedValue);
+ const status=paid>net?'Overpaid':net>0&&paid===net?'Fully Paid':paid>0?'Partially Paid':gross>0?'Invoiced':'Not Paid';
+ return {invoiced:gross/100,wht:tax/100,payable:net/100,received:paid/100,outstanding:(net-paid)/100,status};
 }
+function getVariationPaymentTotals(variation){
+ const totals={invoiced:0,wht:0,payable:0,received:0,outstanding:0};
+ for(const stage of variation.paymentStages||[]){
+   const row=variationStageAmounts(stage);
+   for(const key of Object.keys(totals))totals[key]+=Math.round(row[key]*100);
+ }
+ for(const key of Object.keys(totals))totals[key]/=100;
+ return totals;
+}
+function rollupVariation(v){
+ const totals=getVariationPaymentTotals(v);
+ if(v.paymentStages?.length){
+   v.submittedValue=totals.invoiced;
+   v.whtAmount=totals.wht;
+   v.payableAmount=totals.payable;
+ }else v.payableAmount=Math.max(0,paymentDifference(v.submittedValue,v.whtAmount));
+ v.paymentReceived=totals.received;
+ return totals;
+}
+function refreshStage(project,vi,si){
+ const v=project.variations[vi],stage=v.paymentStages[si],row=variationStageAmounts(stage);
+ stage.payableAmount=row.payable;
+ rollupVariation(v);
+ for(const key of ['payable','balance','status']){
+   const cell=document.getElementById('variation-stage-'+key+'-'+vi+'-'+si);
+   if(!cell)continue;
+   if(key==='status')cell.innerHTML=variationFinancialBadge(row.status);
+   else cell.innerText=formatVariationMoney(key==='balance'?row.outstanding:row.payable);
+ }
+ const fx=document.getElementById('variation-fx-'+vi+'-'+si);
+ if(fx)fx.textContent=almFX.description(stage);
+ updateVariationStageSummaryInPlace(project,vi);
+ persist();
+}
+window.editVariationReceipt=function(pid,vi,si){
+ const project=getVariationsProject(pid),v=project?.variations[vi],stage=v?.paymentStages[si];
+ if(!stage||project.currency!=='USD')return;
+ almFX.editor(stage,async receipt=>{
+   if(project.variations[vi]!==v||v.paymentStages[si]!==stage)throw Error('Reopen this variation before saving.');
+   await window.almSaveStageReceipt(pid,v,stage,receipt);
+   refreshStage(project,vi,si);
+   const el=document.getElementById('variation-confirm-'+vi);
+   if(el)el.textContent='Saved · '+almFX.description(stage);
+ });
+};
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 /* =====================================================
@@ -46949,7 +47008,7 @@ function getVariationFinancialStatus(
     const payable =
         Math.max(
             0,
-            submitted - wht
+            paymentDifference(submitted,wht)
         );
 
     const totals =
@@ -46997,7 +47056,15 @@ function getVariationFinancialStatus(
    UPDATE VARIATION SUMMARY
 ===================================================== */
 
+function variationCashNGN(project){
+ let kobo=0;
+ for(const v of project.variations||[])for(const s of v.paymentStages||[])
+   if(s.receiptCurrency==='NGN')kobo+=Math.round(Number(s.receiptAmount||0)*100);
+ return 'NGN collected · ₦'+formatVariationMoney(kobo/100);
+}
 function updateVariationSummary(project){
+    const cash=document.getElementById('variation-cash-ngn');
+    if(cash&&project)cash.textContent=variationCashNGN(project);
 
     if(!project){
         return;
@@ -47029,7 +47096,7 @@ function updateVariationSummary(project){
             const payable =
                 Math.max(
                     0,
-                    submitted - wht
+                    paymentDifference(submitted,wht)
                 );
 
             const totals =
@@ -47056,8 +47123,7 @@ function updateVariationSummary(project){
                 totals.received;
 
             totalOutstanding +=
-                payable -
-                totals.received;
+                paymentDifference(payable,totals.received);
 
         }
     );
@@ -47154,7 +47220,7 @@ function refreshVariationFinancialDisplays(
     const payable =
         Math.max(
             0,
-            submitted - wht
+            paymentDifference(submitted,wht)
         );
 
     const totals =
@@ -47169,9 +47235,14 @@ function refreshVariationFinancialDisplays(
         totals.received;
 
     const outstanding =
-        payable -
-        totals.received;
+        paymentDifference(payable,totals.received);
 
+if(variation.paymentStages?.length){
+ for(const [name,amount] of [['invoice',totals.invoiced],['wht',totals.wht]]){
+  const input=document.getElementById('variation-'+name+'-total-'+index);
+  if(input)input.value=formatVariationMoney(amount);
+ }
+}
     const payableEl =
         document.getElementById(
             `variation-payable-${index}`
@@ -47378,8 +47449,9 @@ function(project){
                         font-size:23px;
                         color:#212529;
                     ">
-                        Variations
+Variations · ${project.currency==="USD"?"USD":"NGN"}
                     </h2>
+${project.currency==="USD"?`<strong style="color:#17653d" id="variation-cash-ngn">${variationCashNGN(project)}</strong>`:""}
 
                     <div style="
                         margin-top:5px;
@@ -47718,48 +47790,50 @@ function(project){
    UPDATE ALL FINANCIAL DATA
 ===================================================== */
 
-function updateAllVariationFinancialData(
-    project
-){
-
-    (
-        project.variations ||
-        []
-    )
-    .forEach(
-        function(variation){
-
-            const submitted =
-                parseVariationMoney(
-                    variation.submittedValue
-                );
-
-            const wht =
-                parseVariationMoney(
-                    variation.whtAmount
-                );
-
-            const payable =
-                Math.max(
-                    0,
-                    submitted - wht
-                );
-
-            const totals =
-                getVariationPaymentTotals(
-                    variation
-                );
-
-            variation.payableAmount =
-                payable;
-
-            variation.paymentReceived =
-                totals.received;
-
-        }
-    );
-
+function updateAllVariationFinancialData(project){
+ (project.variations||[]).forEach(rollupVariation);
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 /* =====================================================
@@ -47941,7 +48015,7 @@ function(
     variation.payableAmount =
         Math.max(
             0,
-            submitted - wht
+            paymentDifference(submitted,wht)
         );
 
     const totals =
@@ -47994,7 +48068,7 @@ function buildVariationRow(
     const payable =
         Math.max(
             0,
-            submitted - wht
+            paymentDifference(submitted,wht)
         );
 
     const totals =
@@ -48006,8 +48080,7 @@ function buildVariationRow(
         totals.received;
 
     const outstanding =
-        payable -
-        received;
+        paymentDifference(payable,received);
 
     const financialStatus =
         getVariationFinancialStatus(
@@ -48129,9 +48202,10 @@ function buildVariationRow(
             ">
 
                 <input
+id="variation-invoice-total-${index}" ${stageCount?'readonly title="Sum of stage invoices"':""}
                     type="text"
                     value="${variationEscape(
-                        variation.submittedValue || ""
+stageCount?formatVariationMoney(variation.submittedValue):variation.submittedValue || ""
                     )}"
                     oninput="
                         updateVariationAmount(
@@ -48167,9 +48241,10 @@ function buildVariationRow(
             ">
 
                 <input
+id="variation-wht-total-${index}" ${stageCount?'readonly title="Sum of stage WHT"':""}
                     type="text"
                     value="${variationEscape(
-                        variation.whtAmount || ""
+stageCount?formatVariationMoney(variation.whtAmount):variation.whtAmount || ""
                     )}"
                     oninput="
                         updateVariationAmount(
@@ -48438,8 +48513,7 @@ function buildVariationPaymentStages(
         totals.received;
 
     const outstanding =
-        payable -
-        received;
+        paymentDifference(payable,received);
 
     const financialStatus =
         getVariationFinancialStatus(
@@ -48477,7 +48551,7 @@ function buildVariationPaymentStages(
                         color:#6c757d;
                         margin-top:3px;
                     ">
-                        Payment tracking against Variation Payable Amount
+Payment stages · ${project.currency==="USD"?"USD":"NGN"} <span id="variation-confirm-${variationIndex}" role="status"></span>
                     </div>
 
                 </div>
@@ -48737,72 +48811,7 @@ function buildVariationPaymentStageRow(
     stage
 ){
 
-    const invoice =
-        parseVariationMoney(
-            stage.invoiceValue
-        );
-
-    const wht =
-        parseVariationMoney(
-            stage.whtAmount
-        );
-
-    const payable =
-        Math.max(
-            0,
-            invoice - wht
-        );
-
-    const received =
-        parseVariationMoney(
-            stage.paymentReceived !== undefined
-            ? stage.paymentReceived
-            : stage.receivedValue
-        );
-
-    const balance =
-        payable -
-        received;
-
-    let stageStatus =
-        "Not Paid";
-
-    if(
-        received > payable &&
-        payable > 0
-    ){
-
-        stageStatus =
-            "Overpaid";
-
-    }
-    else if(
-        received >= payable &&
-        payable > 0
-    ){
-
-        stageStatus =
-            "Fully Paid";
-
-    }
-    else if(
-        received > 0 &&
-        received < payable
-    ){
-
-        stageStatus =
-            "Partially Paid";
-
-    }
-    else if(
-        invoice > 0
-    ){
-
-        stageStatus =
-            "Invoiced";
-
-    }
-
+    const {invoiced:invoice,wht,payable,received,outstanding:balance,status:stageStatus}=variationStageAmounts(stage);
     const hasPDF =
         !!stage.fileId;
 
@@ -48910,9 +48919,7 @@ function buildVariationPaymentStageRow(
             ">
 
                 <div
-                    id="
-                        variation-stage-payable-${variationIndex}-${stageIndex}
-                    "
+                    id="variation-stage-payable-${variationIndex}-${stageIndex}"
                 >
                     ${formatVariationMoney(
                         payable
@@ -48927,7 +48934,7 @@ function buildVariationPaymentStageRow(
                 text-align:right;
             ">
 
-                <input
+${project.currency==="USD"?`<button type="button" style="padding:8px;min-width:180px;background:#eff6ff;color:#12365a;border:1px solid #afc8dd;border-radius:6px;cursor:pointer" onclick="editVariationReceipt(${project.id},${variationIndex},${stageIndex})"><b id="variation-fx-${variationIndex}-${stageIndex}">${almFX.description(stage)}</b><br>Enter / edit payment</button>`:`                <input
                     type="text"
                     value="${variationEscape(
                         stage.paymentReceived !== undefined
@@ -48960,7 +48967,40 @@ function buildVariationPaymentStageRow(
                         border-radius:4px;
                         text-align:right;
                     "
-                >
+                >`}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
             </td>
 
@@ -48972,9 +49012,7 @@ function buildVariationPaymentStageRow(
             ">
 
                 <div
-                    id="
-                        variation-stage-balance-${variationIndex}-${stageIndex}
-                    "
+                    id="variation-stage-balance-${variationIndex}-${stageIndex}"
                 >
                     ${formatVariationMoney(
                         balance
@@ -49049,9 +49087,9 @@ function buildVariationPaymentStageRow(
                 text-align:center;
             ">
 
-                ${variationFinancialBadge(
-                    stageStatus
-                )}
+<span id="variation-stage-status-${variationIndex}-${stageIndex}">${variationFinancialBadge(stageStatus)}</span>
+
+
 
             </td>
 
@@ -49246,8 +49284,7 @@ function updateVariationStageSummaryInPlace(
         );
 
     const outstanding =
-        payable -
-        totals.received;
+        paymentDifference(payable,totals.received);
 
     const status =
         getVariationFinancialStatus(
@@ -49440,7 +49477,7 @@ function validateVariationPaymentStages(
                 );
 
             const balance =
-                payable - received;
+                paymentDifference(payable,received);
 
             totalStageInvoice +=
                 invoice;
@@ -49731,10 +49768,10 @@ function(
                 .substring(2,8),
 
         invoiceValue:
-            "",
+variation.paymentStages.length?"":variation.submittedValue||"",
 
         whtAmount:
-            "",
+variation.paymentStages.length?"":variation.whtAmount||"",
 
         payableAmount:
             "",
@@ -49874,395 +49911,396 @@ function(
     */
 
     stage[field] = value;
-    /* =====================================================
-   IMMEDIATE STAGE PAYMENT TOTAL → MAIN VARIATION
-===================================================== */
+ if(field==='paymentReceived')stage.receivedValue=value;
+ refreshStage(project,variationIndex,stageIndex);
 
-const stageTotals =
-    getVariationPaymentTotals(
-        variation
-    );
 
-const totalStagePaymentReceived =
-    stageTotals.received;
 
-/*
-   MAIN VARIATION PAYMENT RECEIVED
-*/
-
-variation.paymentReceived =
-    totalStagePaymentReceived;
-
-/*
-   MAIN VARIATION PAYABLE
-*/
-
-const variationPayable =
-    Math.max(
-        0,
-        parseVariationMoney(
-            variation.submittedValue
-        ) -
-        parseVariationMoney(
-            variation.whtAmount
-        )
-    );
 
-variation.payableAmount =
-    variationPayable;
 
-/*
-   MAIN VARIATION OUTSTANDING
-*/
 
-const variationOutstanding =
-    variationPayable -
-    totalStagePaymentReceived;
 
-/*
-   UPDATE MAIN PAYMENT RECEIVED IMMEDIATELY
-*/
 
-const mainReceivedEl =
-    document.getElementById(
-        `variation-payment-received-${variationIndex}`
-    );
-
-if(mainReceivedEl){
-
-    mainReceivedEl.innerText =
-        formatVariationMoney(
-            totalStagePaymentReceived
-        );
 
-}
-
-/*
-   UPDATE MAIN PAYABLE IMMEDIATELY
-*/
-
-const mainPayableEl =
-    document.getElementById(
-        `variation-payable-${variationIndex}`
-    );
 
-if(mainPayableEl){
-
-    mainPayableEl.innerText =
-        formatVariationMoney(
-            variationPayable
-        );
 
-}
 
-/*
-   UPDATE MAIN OUTSTANDING IMMEDIATELY
-*/
 
-const mainOutstandingEl =
-    document.getElementById(
-        `variation-outstanding-${variationIndex}`
-    );
 
-if(mainOutstandingEl){
 
-    mainOutstandingEl.innerText =
-        formatVariationMoney(
-            variationOutstanding
-        );
 
-}
 
-/*
-   UPDATE MAIN FINANCIAL STATUS
-*/
 
-const mainStatusEl =
-    document.getElementById(
-        `variation-financial-status-${variationIndex}`
-    );
 
-if(mainStatusEl){
 
-    mainStatusEl.innerHTML =
-        variationFinancialBadge(
-            getVariationFinancialStatus(
-                variation
-            )
-        );
 
-}
 
-    /*
-       KEEP OLD FIELD COMPATIBLE
-    */
 
-    if(field === "paymentReceived"){
 
-        stage.receivedValue =
-            value;
 
-    }
 
-    /*
-       CALCULATE STAGE VALUES
-    */
 
-    const invoice =
-        parseVariationMoney(
-            stage.invoiceValue
-        );
 
-    const wht =
-        parseVariationMoney(
-            stage.whtAmount
-        );
 
-    const payable =
-        Math.max(
-            0,
-            invoice - wht
-        );
 
-    const received =
-        parseVariationMoney(
-            stage.paymentReceived !== undefined
-                ? stage.paymentReceived
-                : stage.receivedValue
-        );
 
-    const balance =
-        payable - received;
 
-    /*
-       UPDATE STAGE PAYABLE
-    */
 
-    const payableCell =
-        document.getElementById(
-            `variation-stage-payable-${variationIndex}-${stageIndex}`
-        );
 
-    if(payableCell){
 
-        payableCell.innerText =
-            formatVariationMoney(
-                payable
-            );
 
-    }
 
-    /*
-       UPDATE STAGE BALANCE
-    */
 
-    const balanceCell =
-        document.getElementById(
-            `variation-stage-balance-${variationIndex}-${stageIndex}`
-        );
 
-    if(balanceCell){
 
-        balanceCell.innerText =
-            formatVariationMoney(
-                balance
-            );
-
-    }
 
-    /*
-       UPDATE STAGE STATUS
-    */
 
-    const statusCell =
-        document.getElementById(
-            `variation-stage-status-${variationIndex}-${stageIndex}`
-        );
 
-    if(statusCell){
 
-        let status =
-            "Not Paid";
 
-        if(
-            received > payable &&
-            payable > 0
-        ){
 
-            status =
-                "Overpaid";
 
-        }
-        else if(
-            received >= payable &&
-            payable > 0
-        ){
 
-            status =
-                "Fully Paid";
 
-        }
-        else if(
-            received > 0 &&
-            received < payable
-        ){
 
-            status =
-                "Partially Paid";
 
-        }
-        else if(
-            payable > 0
-        ){
 
-            status =
-                "Invoiced";
 
-        }
 
-        statusCell.innerHTML =
-            variationFinancialBadge(
-                status
-            );
 
-    }
 
-    /*
-       SAVE
-    */
 
-    persist();
 
-    /*
-       UPDATE STAGE SUMMARY
-    */
 
-    updateVariationStageSummaryInPlace(
-        project,
-        variationIndex
-    );
 
-    /*
-       UPDATE MAIN VARIATION
-    */
 
-    refreshVariationFinancialDisplays(
-        project,
-        variationIndex
-    );
-/* =====================================================
-   IMMEDIATE PAYMENT STAGE DISPLAY REFRESH
-===================================================== */
 
-const stagePayableEl =
-    document.getElementById(
-        `variation-stage-payable-${variationIndex}-${stageIndex}`
-    );
 
-const stageBalanceEl =
-    document.getElementById(
-        `variation-stage-balance-${variationIndex}-${stageIndex}`
-    );
 
-const stageStatusEl =
-    document.getElementById(
-        `variation-stage-status-${variationIndex}-${stageIndex}`
-    );
 
 
 
-if(stagePayableEl){
 
-    stagePayableEl.innerText =
-        formatVariationMoney(
-            payable
-        );
 
-}
 
-/* =====================================================
-   IMMEDIATE STAGE BALANCE REFRESH
-===================================================== */
 
-const stageTable =
-    document.querySelector(
-        `#variation-stages-${variationIndex} tbody`
-    );
 
-if(stageTable){
 
-    const row =
-        stageTable.rows[
-            stageIndex
-        ];
 
-    if(row){
 
-        /*
-           Columns:
-           0 = Stage
-           1 = Invoice
-           2 = WHT
-           3 = Payable
-           4 = Payment Received
-           5 = Balance
-        */
 
-        if(row.cells[5]){
 
-            row.cells[5].innerText =
-                formatVariationMoney(
-                    balance
-                );
 
-        }
 
-    }
 
-}
 
-if(stageStatusEl){
 
-    let stageStatus = "Not Paid";
 
-    if(
-        received > payable &&
-        payable > 0
-    ){
 
-        stageStatus = "Overpaid";
 
-    }
-    else if(
-        received >= payable &&
-        payable > 0
-    ){
 
-        stageStatus = "Fully Paid";
 
-    }
-    else if(
-        received > 0 &&
-        received < payable
-    ){
 
-        stageStatus = "Partially Paid";
 
-    }
-    else if(
-        payable > 0
-    ){
 
-        stageStatus = "Invoiced";
 
-    }
 
-    stageStatusEl.innerHTML =
-        variationFinancialBadge(
-            stageStatus
-        );
 
-}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 };
 
 /* =====================================================
@@ -50282,6 +50320,7 @@ window.deleteVariationPaymentStage = async function(projectId, variationIndex, s
 
     const oldStages = variation.paymentStages;
     variation.paymentStages = oldStages.filter((item, i) => i !== stageIndex);
+if(!variation.paymentStages.length){variation.submittedValue=0;variation.whtAmount=0;}
     try{
         persist();
     }catch(error){
@@ -51073,6 +51112,7 @@ async function(projectId){
            HELPERS
         ===================================================== */
 
+updateAllVariationFinancialData(project);
       function money(value){
 
     if(
@@ -51143,8 +51183,7 @@ async function(projectId){
 
             return Math.max(
                 0,
-                getVariationSubmitted(variation) -
-                getVariationWHT(variation)
+                paymentDifference(getVariationSubmitted(variation),getVariationWHT(variation))
             );
 
         }
@@ -51169,8 +51208,7 @@ async function(projectId){
 
             return Math.max(
                 0,
-                getStageInvoice(stage) -
-                getStageWHT(stage)
+                paymentDifference(getStageInvoice(stage),getStageWHT(stage))
             );
 
         }
@@ -51305,7 +51343,7 @@ async function(projectId){
         };
 
         const currencyFormat =
-            '₦#,##0.00;[Red]-₦#,##0.00';
+project.currency==='USD'?'"USD "#,##0.00;[Red]-"USD "#,##0.00':'₦#,##0.00;[Red]-₦#,##0.00';
 
         /* =====================================================
            WORKBOOK
@@ -52117,7 +52155,7 @@ async function(projectId){
 
                             {
                                 formula:
-                                    `MAX(0,D${stageRowNumber}-E${stageRowNumber})`,
+                                    `ROUND(MAX(0,D${stageRowNumber}-E${stageRowNumber}),2)`,
                                 result:
                                     stagePayable
                             },
@@ -52126,7 +52164,7 @@ async function(projectId){
 
                             {
                                 formula:
-                                    `F${stageRowNumber}-G${stageRowNumber}`,
+                                    `ROUND(F${stageRowNumber}-G${stageRowNumber},2)`,
                                 result:
                                     stageBalance
                             },
@@ -52541,8 +52579,7 @@ async function(projectId){
                     );
 
                 const outstanding =
-                    payable -
-                    received;
+                    paymentDifference(payable,received);
 
                 const workflowStatus =
                     variation.status ||
@@ -52574,13 +52611,12 @@ async function(projectId){
                     variation.contractor ||
                     "",
 
-                    submitted,
-
-                    wht,
+variation.paymentStages?.length?{formula:`M${rowNumber}`,result:submitted}:submitted,
+variation.paymentStages?.length?{formula:`N${rowNumber}`,result:wht}:wht,
 
                     {
                         formula:
-                            `MAX(0,F${rowNumber}-G${rowNumber})`,
+                            `ROUND(MAX(0,F${rowNumber}-G${rowNumber}),2)`,
                         result:
                             payable
                     },
@@ -52594,7 +52630,7 @@ async function(projectId){
 
                     {
                         formula:
-                            `H${rowNumber}-I${rowNumber}`,
+                            `ROUND(H${rowNumber}-I${rowNumber},2)`,
                         result:
                             outstanding
                     },
@@ -54577,6 +54613,14 @@ async function(projectId){
         /* =====================================================
            DOWNLOAD
         ===================================================== */
+if(project.currency==='USD'){
+ const fx=workbook.addWorksheet('Variation receipts');
+ fx.columns=['Variation','Stage','Received date','Currency','Cash received','NGN per USD','USD credited'].map(header=>({header,width:21}));
+ fx.getRow(1).font={bold:true};
+ for(const v of variations)(v.paymentStages||[]).forEach((s,i)=>fx.addRow([v.variationNumber,i+1,s.receivedDate||'',s.receiptCurrency||'',s.receiptAmount??null,s.exchangeRate??null,Number(s.paymentReceived||0)]));
+ fx.addRow(['Totals',null,null,'NGN',variations.flatMap(v=>v.paymentStages||[]).reduce((sum,s)=>sum+(s.receiptCurrency==='NGN'?Number(s.receiptAmount):0),0),null,variations.reduce((sum,v)=>sum+getVariationPaymentTotals(v).received,0)]);
+ fx.getColumn(5).numFmt=fx.getColumn(7).numFmt='#,##0.00';fx.getColumn(6).numFmt='#,##0.00####';
+}
 
         const buffer =
             await workbook.xlsx.writeBuffer();
@@ -69683,7 +69727,7 @@ try{
   import('./src/supabase-documents-drawings-bridge.mjs?v=20261218-10'),
   import('./src/supabase-todos-subcontractors-bridge.mjs?v=20261218-10'),
   import('./src/supabase-boq-reports-bridge.mjs?v=20261218-10'),
-  import('./src/supabase-operational-modules-bridge.mjs?v=20261221-delete'),
+  import('./src/supabase-operational-modules-bridge.mjs?v=20261221-variation'),
   import('./src/supabase-progress-pictures-bridge.mjs?v=20261218-10'),
   import('./src/supabase-sync-notifications.mjs?v=20261218-10'),
   import('./src/alm-user-management.mjs')
