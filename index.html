@@ -7727,7 +7727,7 @@ html.alm-auth-pending body>*:not(#almAuthGate):not(#almAuthSignOut){visibility:h
 #weeklyReportModal .form-grid{gap:10px}
 @media(min-width:960px){#weeklyReportModal .modal-body>div:first-child .form-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style>
-<script src="./src/alm-weekly.js?v=2"></script>
+<script src="./src/alm-weekly.js?v=3-plan-view"></script>
 <script src="./src/alm-fx.js?v=3"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
@@ -31668,6 +31668,7 @@ function renderWeeklyReportsSection(project){
                                                         </button>
 
 
+                                                        <button class="action-btn" style="background:#174681;color:white" onclick="window.editWeeklyReport('${project.id}',${index},true)">Plan &amp; Review</button>
                                                         <button class="action-btn" style="color:#fff;background:#126c75" onclick="window.printWeeklyReport('${project.id}',${index},true)">Preview</button>
                                                         <button
                                                             class="action-btn"
@@ -32043,7 +32044,8 @@ function(projectId){
 window.editWeeklyReport =
 function(
     projectId,
-    index
+    index,
+    showPlan=false
 ){
 
     const project =
@@ -32080,6 +32082,7 @@ function(
         report
     );
 
+    if(showPlan) requestAnimationFrame(()=>document.getElementById("weeklyPlan")?.scrollIntoView({block:"start"}));
 };
 
 
@@ -32278,6 +32281,7 @@ window.weeklyEquipmentOptions = [
                 </div>
 
 
+                <button type="button" class="action-btn" style="margin-left:auto;margin-right:12px;background:#ffbb43;color:#102747" onclick="document.getElementById('weeklyPlan').scrollIntoView({block:'start'})">Plan &amp; Review</button>
                 <button
                     class="close"
                     onclick="
@@ -32459,6 +32463,7 @@ window.weeklyEquipmentOptions = [
                     </div>
 
 
+                    <div id="weeklyPlan" style="margin-bottom:16px" tabindex="-1"></div>
                     <!-- WEATHER -->
 
                     <div style="
@@ -32595,7 +32600,7 @@ window.weeklyEquipmentOptions = [
 
 
             
-<div id="weeklyPlan"></div>
+
 <!-- WORK PROGRESS -->
 
 <div style="
