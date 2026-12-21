@@ -34,7 +34,7 @@ function mapToDb(table,row){
  if(table==="payments") return {
   legacy_id:legacy(row),payment_number:clean(row.paymentNumber),payment_type:clean(row.paymentType),
   contractor:clean(row.contractor),invoice_value:num(row.invoiceValue),wht_amount:num(row.whtAmount),
-  payment_received:num(row.paymentReceived),payment_date:clean(row.paymentDate),
+  receipt_currency:clean(row.receiptCurrency),receipt_amount:clean(row.receiptAmount),exchange_rate:clean(row.exchangeRate),payment_received:num(row.paymentReceived),payment_date:clean(row.paymentDate),
   file_name:clean(row.fileName),file_type:clean(row.fileType),legacy_invoice_file_data:clean(row.fileData)
  };
  if(table==="variations") return {
@@ -56,7 +56,7 @@ function mapFromDb(table,row){
  if(table==="manpower_records") return {id:row.legacy_id,startDate:row.start_date,endDate:row.end_date,workStage:row.work_stage,
   scope:row.scope,type:row.manpower_type,trade:row.trade,company:row.company,manpower:row.manpower,remarks:row.remarks,_almSupabaseId:row.id};
  if(table==="payments") return {id:row.legacy_id,paymentNumber:row.payment_number,paymentType:row.payment_type,
-  contractor:row.contractor,invoiceValue:row.invoice_value,whtAmount:row.wht_amount,paymentReceived:row.payment_received,
+  contractor:row.contractor,invoiceValue:row.invoice_value,whtAmount:row.wht_amount,receiptCurrency:row.receipt_currency,receiptAmount:row.receipt_amount,exchangeRate:row.exchange_rate,paymentReceived:row.payment_received,
   paymentDate:row.payment_date,fileName:row.file_name,fileType:row.file_type,fileData:row.legacy_invoice_file_data,_almSupabaseId:row.id};
  if(table==="variations") return {id:row.legacy_id,variationNumber:row.variation_number,variationType:row.variation_type,
   description:row.description,contractor:row.contractor,submittedValue:row.submitted_value,whtAmount:row.wht_amount,
@@ -67,7 +67,7 @@ function localArray(project,table){
  if(!Array.isArray(project[key])) project[key]=[];
  return project[key];
 }
-const NUMERIC_FIELDS = new Set(["week_number","rain_stoppage_hours","manpower","invoice_value","wht_amount","payment_received","submitted_value"]);
+const NUMERIC_FIELDS = new Set(["receipt_amount","exchange_rate","week_number","rain_stoppage_hours","manpower","invoice_value","wht_amount","payment_received","submitted_value"]);
 function stableValue(value){
  if(Array.isArray(value)) return value.map(stableValue);
  if(value&&typeof value==="object"){
