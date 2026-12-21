@@ -122,7 +122,12 @@ async function syncStages(ctx,variation){
    payment_received:num(st.paymentReceived??st.receivedValue),invoice_date:clean(st.invoiceDate),received_date:clean(st.receivedDate),
    file_id:clean(st.fileId),file_name:clean(st.fileName),file_type:clean(st.fileType)};
   const old=stageKey.get(id);
-  if(old) await ctx.repo.updateVariationPaymentStage(ctx.pid,dbParent.id,old.id,payload);
+  if(!ctx.project.variations.includes(variation)||!variation.paymentStages.includes(st))continue;
+  if(old){
+   if(st._almSupabaseId && old.id!==st._almSupabaseId)throw Error('Variation stage changed. Review the current record.');
+   const changed=changedDbFields(payload,old);
+   if(changed.length)await ctx.repo.updateVariationPaymentStage(ctx.pid,dbParent.id,old.id,Object.fromEntries(changed.map(k=>[k,payload[k]])));
+  }
   else if(!st._almSupabaseId) st._almSupabaseId=(await ctx.repo.createVariationPaymentStage(ctx.pid,dbParent.id,payload)).id;
  }
  // Intentionally preserve cloud stages missing from the local snapshot; explicit deletion is handled separately.
@@ -207,12 +212,10 @@ async function deleteCloudRow(projectId,table,legacyId){
 async function deleteCloudVariation(projectId,variation){
  const ctx=projectContext(projectId);if(!ctx||!variation?.id)return;
  const parents=await ctx.repo.listProject("variations",ctx.pid);
- const matches=parents.filter(r=>String(r.legacy_id)===String(variation.id));
- for(const parent of matches){
-  const stages=await ctx.repo.listVariationPaymentStages(ctx.pid,parent.id);
-  for(const stage of stages) await ctx.repo.deleteVariationPaymentStage(ctx.pid,parent.id,stage.id);
-  await ctx.repo.deleteProject("variations",ctx.pid,parent.id);
- }
+ const matches=parents.filter(r=>variation._almSupabaseId?r.id===variation._almSupabaseId:String(r.legacy_id)===String(variation.id));
+ if(matches.length>1)throw Error('Ambiguous variation. No deletion performed.');
+ // The variation_id foreign key deletes children atomically with their parent.
+ if(matches.length)await ctx.repo.deleteProject("variations",ctx.pid,matches[0].id);
 }
 async function deleteCloudStage(projectId,variationId,stageId){
  const ctx=projectContext(projectId);if(!ctx||!variationId||!stageId)return;
@@ -251,16 +254,22 @@ function wrap(name,projectArg=0){
    }
   }
   const finish=async value=>{
-   try{
+   if(deleted){
+    // Do not race a pending PATCH or a new-row insert against DELETE.
+    const removal=syncChain.then(async()=>{
     if(deleted&&name==="deleteVariationPaymentStage"&&stageRemovedFromLocal(pid,deleted.variationId,deleted.stageId))
      await deleteCloudStage(pid,deleted.variationId,deleted.stageId);
     else if(deleted&&removedFromLocal(pid,name,deleted.id)){
      if(name==="deleteVariation") await deleteCloudVariation(pid,deleted);
      else await deleteCloudRow(pid,name==="deleteEquipment"?"equipment":name==="deleteWeeklyReport"?"weekly_reports":name==="deletePayment"?"payments":"manpower_records",deleted.id);
     }
-   }catch(error){
-    console.error("ALM explicit cloud delete failed:",error);
-    window.dispatchEvent(new CustomEvent("alm:sync-error",{detail:{message:error?.message||String(error)}}));
+    });
+    syncChain=removal.catch(error=>{
+     console.error("ALM explicit cloud delete failed:",error);
+     window.dispatchEvent(new CustomEvent("alm:sync-error",{detail:{message:name+' failed: '+(error?.message||String(error))}}));
+    });
+    await syncChain;
+    return value;
    }
    if(pid!==undefined) await queueSync(pid,['addPaymentRow','updatePaymentField','updatePaymentAmount','deletePayment'].includes(name));
    return value;
