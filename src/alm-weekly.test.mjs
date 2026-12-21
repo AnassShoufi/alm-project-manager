@@ -26,3 +26,38 @@ test('Weather, materials, photos, approval and safety fields are escaped and pre
   for(const s of ['Rainy','Cement','>0<','A &amp; B','Near miss','Wet slab','Barrier','Engineer','&lt;script&gt;','data:image/png']) assert.ok(page.includes(s),s);
   assert.doesNotMatch(page,/<script>|example.invalid/);
 });
+
+const {reviewFor,reviewError}=globalThis.almWeekly;
+const activity={work:'Cast pile caps',target:'Eight in Zone A'};
+const prior={weekNumber:4,reviewApproval:{workPlan:{next:[activity]}}};
+test('Only the preceding week of this project contributes planned activities',()=>{
+  const project={weeklyReports:[prior]};
+  assert.equal(reviewFor(project,{},5)[0].work,activity.work);
+  assert.deepEqual(reviewFor(project,{},6),[]);
+  assert.deepEqual(reviewFor({weeklyReports:[]},{},5),[]);
+  assert.deepEqual(reviewFor(project,{},5,prior),[]);
+  assert.match(html(project,prior),/Next week’s plan/);
+  assert.match(html(project,{weekNumber:5}),/1 pending/);
+});
+test('No requires both a reason and a time recovery strategy',()=>{
+  assert.equal(reviewError({})[0],'answer');
+  assert.equal(reviewError({answer:'No',reason:' '})[0],'reason');
+  assert.equal(reviewError({answer:'No',reason:'Rain'})[0],'recovery');
+  assert.equal(reviewError({answer:'No',reason:'Rain',recovery:'Extra shift on Tuesday'}),undefined);
+  assert.equal(reviewError({answer:'Yes'}),undefined);
+});
+test('Saved review survives edits to prior plan and prints both decisions',()=>{
+  const plan={sourceWeek:4,review:[{...activity,answer:'No',reason:'Rain <3h',recovery:'Add a shift'},{work:'Survey',answer:'Yes'}],next:[{work:'Backfill'}]};
+  const r={weekNumber:5,reviewApproval:{workPlan:plan}};
+  const page=html({weeklyReports:[{weekNumber:4,reviewApproval:{workPlan:{next:[{work:'Changed task'}]}}}]},r);
+  for(const s of ['1 of 2 achieved','Cast pile caps','Rain &lt;3h','Add a shift','Backfill','>Yes<','>No<'])assert.ok(page.includes(s),s);
+  assert.ok(!page.includes('Changed task'));
+  assert.deepEqual(reviewFor({weeklyReports:[]},r,6),[]);
+});
+test('Operational mapper round trip preserves approval, plan and review',async()=>{
+  globalThis.window={addEventListener(){},projects:[]};
+  const {mapToDb,mapFromDb}=await import('./supabase-operational-modules-bridge.mjs');
+  const reviewApproval={preparedBy:{name:'Engineer'},workPlan:{sourceWeek:4,review:[{...activity,answer:'Yes'}],next:[activity]}};
+  const db=mapToDb('weekly_reports',{id:'demo',weekNumber:5,reviewApproval});
+  assert.deepEqual(mapFromDb('weekly_reports',JSON.parse(JSON.stringify(db))).reviewApproval,reviewApproval);
+});
