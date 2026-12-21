@@ -128,6 +128,22 @@ async function syncStages(ctx,variation){
  // Intentionally preserve cloud stages missing from the local snapshot; explicit deletion is handled separately.
 }
 let syncChain=Promise.resolve();
+// Serialize receipt updates behind any pending new-row insert or invoice edits.
+window.almSaveReceipt=function(projectId,row,receipt){
+ const work=syncChain.then(async()=>{
+  const ctx=projectContext(projectId);
+  if(!ctx||ctx.project.currency!=='USD'||!ctx.project.payments.includes(row))throw Error('Payment changed. Reopen the payment register.');
+  if(!row._almSupabaseId)await syncRows(ctx,'payments',[row]);
+  if(!row._almSupabaseId)throw Error('The payment row is not saved yet. Check your connection and retry.');
+  const patch={payment_received:receipt.paymentReceived,receipt_amount:receipt.receiptAmount,receipt_currency:receipt.receiptCurrency,exchange_rate:receipt.exchangeRate};
+  const saved=await ctx.repo.updateProject('payments',ctx.pid,row._almSupabaseId,patch);
+  if(!saved||saved.id!==row._almSupabaseId||changedDbFields(patch,saved).length)throw Error('Could not verify the saved receipt. Refresh before retrying.');
+  Object.assign(row,receipt);
+  return saved;
+ });
+ syncChain=work.catch(()=>{});
+ return work;
+};
 let installing=false;
 function queueSync(projectId,includePayments=false){
  syncChain=syncChain.then(async()=>{
