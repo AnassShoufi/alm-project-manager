@@ -7729,7 +7729,7 @@ html.alm-auth-pending body>*:not(#almAuthGate):not(#almAuthSignOut){visibility:h
 </style>
 
 <script>
-if(new URLSearchParams(location.search).get('theme') === 'marine'){
+if(new URLSearchParams(location.search).get('theme') !== 'classic'){
     document.documentElement.dataset.almTheme = 'marine';
     const theme = document.createElement('link');
     theme.rel = 'stylesheet';
