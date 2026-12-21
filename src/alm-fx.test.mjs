@@ -42,17 +42,27 @@ test('Payment register uses USD credit, WHT and separate NGN subtotal',()=>{
  assert.match(elements.projectSectionContent.innerHTML,/payment-received-0/);
 });
 
-test('Edit project lets administrators change currency and review only nonzero payments',()=>{
+test('Edit project lets administrators change currency and review only nonzero payments',async()=>{
  const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
  const field={value:'NGN'},amount={value:'1500000'},area={rows:[],replaceChildren(){this.rows=[]},append(row){this.rows.push(row)}};
  const elements={contractCurrency:field,contractValue:amount,almRateReview:area};
  const ctx={almFX:globalThis.almFX,document:{getElementById:k=>elements[k],createTextNode:s=>s,createElement:()=>({style:{},validity:{valid:true},dataset:{},setAttribute(){},addEventListener(){},setCustomValidity(){},append(...c){this.children=c}})}};
  vm.runInNewContext(html.slice(html.indexOf('function showCurrencyReview'),html.indexOf('function openNewProject')),ctx);
- ctx.showCurrencyReview({payments:[{}, {invoiceValue:150000,whtAmount:1500,paymentReceived:120000}]});
- field.value='USD';field.onchange();
+ const project={_supabaseId:'project',payments:[]};
+ const db=[{id:'zero',payment_number:'1'},{id:'paid',payment_number:'1',invoice_value:150000,wht_amount:1500,payment_received:120000}];
+ ctx.window={almRuntime:{getRepository:()=>({listProject:async()=>db.map(r=>({...r}))})}};
+ ctx.showCurrencyReview(project);
+ field.value='USD';const pending=field.onchange();
+ assert.throws(()=>ctx.currencyPlan(project),/Wait/);
+ await pending;
  assert.equal(area.rows.length,1);assert.equal(amount.value,'');
  const [,,rate,result]=area.rows[0].children;
  rate.value='1500';rate.oninput();assert.match(result.textContent,/Invoice 100.00 · WHT 1.00 · Received 80.00/);
- field.value='NGN';field.onchange();assert.equal(amount.value,'1500000');assert.equal(area.rows.length,0);
+ project.payments=[{id:'unrelated'}];
+ const plan=ctx.currencyPlan(project);
+ assert.equal(plan.zero.rate,null);assert.equal(plan.paid.rate,'1500');assert.equal(plan.paid.received,120000);
+ db.reverse();await field.onchange('retry');
+ assert.equal(ctx.currencyPlan(project).paid.rate,'1500');
+ field.value='NGN';await field.onchange();assert.equal(amount.value,'1500000');assert.equal(area.rows.length,0);
  assert.match(html,/currencyField.disabled=almIsProjectManager\(\);/);
 });
