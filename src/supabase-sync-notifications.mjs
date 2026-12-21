@@ -1,14 +1,13 @@
 // Persistent, deduplicated user-facing feedback for failed cloud synchronization.
-const recent = new Map();
+
 let banner;
 function showSyncError(event) {
   const message = String(event?.detail?.message || 'Unknown synchronization error');
   const read = event?.detail?.operation === 'download';
   const key = (read ? 'read:' : 'write:') + message;
-  const now = Date.now();
-  const last = recent.get(key) || 0;
-  if (now - last < 8000) return;
-  recent.set(key, now);
+  const scope=event?.detail?.scope;
+  if(banner && banner.isConnected!==false &&
+    Array.from(banner.children).some(line=>line.syncKey===key&&line.syncScope===scope))return;
   if (!banner || banner.isConnected === false) {
     banner = document.createElement('section');
     banner.id = 'alm-cloud-sync-warning';
@@ -19,8 +18,16 @@ function showSyncError(event) {
     host.prepend(banner);
   }
   const line = document.createElement('div');
+  line.syncKey=key;line.syncScope=scope;
   line.textContent = read ? 'ATTACHMENT DOWNLOAD FAILED — ' + message + '. Other files will continue loading.' : 'CLOUD SAVE FAILED — Your latest change may exist only in this browser. Do not close this page until the issue is resolved. Details: ' + message;
   banner.append(line);
   while (banner.children.length > 4) banner.firstElementChild.remove();
 }
 window.addEventListener('alm:sync-error', showSyncError);
+
+window.addEventListener('alm:sync-verified',event=>{
+ const scope=event.detail?.scope;
+ if(!scope||!banner)return;
+ for(const line of Array.from(banner.children))if(line.syncScope===scope)line.remove();
+ if(!banner.children.length){banner.remove();banner=undefined}
+});
