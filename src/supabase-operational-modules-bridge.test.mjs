@@ -53,7 +53,7 @@ test('Two rapid variation deletes wait for a pending stage update and use parent
  const calls=[],errors=[],p={id:1,_supabaseId:'project'};
  const start=Promise.withResolvers(),resume=Promise.withResolvers(),ready=Promise.withResolvers();
  const parents=['A','B'].map(id=>({id,...mapToDb('variations',{id})}));
- const stage={id:'child',legacy_stage_id:'s',invoice_value:0,wht_amount:0,payment_received:0,invoice_date:null,received_date:null,file_id:null,file_name:null,file_type:null};
+ const stage={id:'child',receipt_currency:null,receipt_amount:null,exchange_rate:null,legacy_stage_id:'s',invoice_value:0,wht_amount:0,payment_received:0,invoice_date:null,received_date:null,file_id:null,file_name:null,file_type:null};
  const repo={
   listProject:async table=>table==='variations'?parents:[],
   listVariationPaymentStages:async(pid,id)=>id==='A'?[stage]:[],
