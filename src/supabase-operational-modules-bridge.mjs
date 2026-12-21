@@ -85,6 +85,14 @@ function sameDbValue(field,localValue,dbValue){
 export function changedDbFields(payload,existing){
  return Object.keys(payload).filter(key=>!sameDbValue(key,payload[key],existing?.[key]));
 }
+// USD receipts are committed and read back by the Apply payment actions.
+function isolateReceipt(ctx,payload,existing){
+ if(ctx.project.currency!=='USD')return;
+ if(!existing&&(payload.payment_received||payload.receipt_amount||payload.receipt_currency||payload.exchange_rate))
+   throw Error('Unsaved receipt: review the new payment before synchronizing.');
+ for(const k of ['receipt_currency','receipt_amount','exchange_rate','payment_received'])delete payload[k];
+ if(!existing)payload.payment_received=0;
+}
 async function syncRows(ctx,table,rows){
  const dbRows=await ctx.repo.listProject(table,ctx.pid);
  const key=table==="equipment"?"legacy_equipment_id":"legacy_id";
@@ -92,6 +100,7 @@ async function syncRows(ctx,table,rows){
  for(const row of rows){
   if(!row.id) row.id=table.toUpperCase()+"-"+Date.now()+"-"+Math.random().toString(36).slice(2,8);
   const id=String(row.id),payload=mapToDb(table,row),existing=byLegacy.get(id);
+  if(table==='payments')isolateReceipt(ctx,payload,existing);
   if(existing){
    if(table==='variations'&&row.paymentStages?.length){delete payload.submitted_value;delete payload.wht_amount}
    const changed=changedDbFields(payload,existing);
@@ -125,10 +134,18 @@ async function syncStages(ctx,variation){
    file_id:clean(st.fileId),file_name:clean(st.fileName),file_type:clean(st.fileType)};
   const old=stageKey.get(id);
   if(!ctx.project.variations.includes(variation)||!variation.paymentStages.includes(st))continue;
+  isolateReceipt(ctx,payload,old);
   if(old){
    if(st._almSupabaseId && old.id!==st._almSupabaseId)throw Error('Variation stage changed. Review the current record.');
    const changed=changedDbFields(payload,old);
-   if(changed.length)await ctx.repo.updateVariationPaymentStage(ctx.pid,dbParent.id,old.id,Object.fromEntries(changed.map(k=>[k,payload[k]])));
+   if(changed.length){
+    const scope='stage:'+ctx.pid+':'+old.id;
+    try{
+     const saved=await ctx.repo.updateVariationPaymentStage(ctx.pid,dbParent.id,old.id,Object.fromEntries(changed.map(k=>[k,payload[k]])));
+     if(saved?.id===old.id&&!changedDbFields(payload,saved).length)
+       window.dispatchEvent(new CustomEvent('alm:sync-verified',{detail:{scope}}));
+    }catch(error){throw Object.assign(new Error(error?.message||String(error)),{scope})}
+   }
   }
   else if(!st._almSupabaseId) st._almSupabaseId=(await ctx.repo.createVariationPaymentStage(ctx.pid,dbParent.id,payload)).id;
  }
@@ -184,7 +201,7 @@ function queueSync(projectId,includePayments=false){
   window.dispatchEvent(new CustomEvent("alm:sync-success",{detail:{projectId:String(projectId),source:"operational-modules"}}));
  }).catch(error=>{
   console.error("ALM operational cloud sync failed:",error);
-  window.dispatchEvent(new CustomEvent("alm:sync-error",{detail:{message:error?.message||String(error)}}));
+  window.dispatchEvent(new CustomEvent("alm:sync-error",{detail:{scope:error?.scope,message:error?.message||String(error)}}));
  });
  return syncChain;
 }
