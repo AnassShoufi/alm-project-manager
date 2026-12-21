@@ -21,10 +21,20 @@ export function createAlmAuth({createClient,uiClient}={}){
   const {data,error}=await client.auth.signInWithPassword({email:String(email||'').trim(),password});
   if(error)throw error;
   const user=data?.user;if(!user)throw new Error('Authentication returned no user.');
-  const profile=await loadProfile(user.id);
+  const profile=await loadProfile(user.id,user.email);
   return {user,profile};
  }
- async function loadProfile(userId){
+ async function loadProfile(userId,email){
+  const {loginState,passwordDialog}=await import('./alm-passwords.mjs');
+  const state=await loginState(client);
+  if(state==='required'){
+   passwordDialog(client,email,null,()=>{},true);
+   throw Error('Set a personal password to continue.');
+  }
+  if(state!=='ready'){
+   await client.auth.signOut({scope:'local'});
+   throw Error('Account updated. Sign in again with the latest password.');
+  }
   const {data,error}=await client.from('app_users').select('user_id,display_name,role,is_active').eq('user_id',userId).maybeSingle();
   if(error)throw error;
   if(!data||!data.is_active){await client.auth.signOut();throw new Error('This account is not an active ALM ERP user.');}
@@ -54,7 +64,7 @@ export function createAlmAuth({createClient,uiClient}={}){
    throw error;
   }
   if(!data?.user)return null;
-  return {user:data.user,profile:await loadProfile(data.user.id)};
+  return {user:data.user,profile:await loadProfile(data.user.id,data.user.email)};
  }
  async function requestPasswordReset(email,redirectTo){
   const {error}=await client.auth.resetPasswordForEmail(String(email||'').trim(),{redirectTo});
