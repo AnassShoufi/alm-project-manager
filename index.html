@@ -23636,9 +23636,7 @@ function getProjectOverviewData(project){
 
     });
 
-    const paymentOutstanding =
-        totalPayable -
-        totalPaymentReceived;
+    const paymentOutstanding = paymentDifference(totalPayable,totalPaymentReceived);
 
 
     /* =================================================
@@ -43581,6 +43579,17 @@ function getPaymentContractValue(project){
    Payable = Invoice - WHT
 ===================================================== */
 
+// Compare amounts in integer minor units so a settled invoice has exactly zero balance.
+function paymentCents(value){
+    return Math.round(parsePaymentMoney(value)*100);
+}
+function paymentDifference(left,right){
+    return (paymentCents(left)-paymentCents(right))/100;
+}
+function paymentRegisterBalance(project){
+    return (project.payments||[]).reduce((sum,p)=>sum+paymentCents(p.invoiceValue)
+      -(project.currency==='USD'?paymentCents(p.whtAmount):0)-paymentCents(p.paymentReceived),0)/100;
+}
 function getPaymentPayableAmount(payment){
 
     const invoice =
@@ -43595,7 +43604,7 @@ function getPaymentPayableAmount(payment){
 
     return Math.max(
         0,
-        invoice - wht
+        paymentDifference(invoice,wht)
     );
 
 }
@@ -43744,7 +43753,7 @@ window.renderPaymentsSection = function(project){
 
     });
 
-const outstandingBalance = totalInvoiced - totalReceived - (project.currency==='USD'?project.payments.reduce((sum,p)=>sum+parsePaymentMoney(p.whtAmount),0):0);
+const outstandingBalance = paymentRegisterBalance(project);
 
     const invoicedPercent =
         contractValue > 0
@@ -44090,7 +44099,7 @@ const whtAmount =
 const payableAmount =
     Math.max(
         0,
-        invoiceValue - whtAmount
+        paymentDifference(invoiceValue,whtAmount)
     );
 
 const paymentReceived =
@@ -44099,8 +44108,7 @@ const paymentReceived =
     );
 
 const balance =
-    payableAmount -
-    paymentReceived;
+    paymentDifference(payableAmount,paymentReceived);
 
     const status =
         getPaymentStatus(payment);
@@ -44580,7 +44588,7 @@ const wht =
 const payable =
     Math.max(
         0,
-        invoice - wht
+        paymentDifference(invoice,wht)
     );
 
 const received =
@@ -44589,7 +44597,7 @@ const received =
     );
 
 const balance =
-    payable - received;
+    paymentDifference(payable,received);
     const payableCell =
     document.getElementById(
         `payment-payable-${index}`
@@ -44671,7 +44679,7 @@ function updatePaymentSummary(project){
         getPaymentContractValue(project);
 
     const outstanding =
-totalInvoiced - totalReceived - (project.currency==='USD'?project.payments.reduce((sum,p)=>sum+parsePaymentMoney(p.whtAmount),0):0);
+paymentRegisterBalance(project);
 
     const invoicedPercent =
         contractValue > 0
@@ -45271,9 +45279,9 @@ window.downloadPaymentsExcel = async function(projectId){
 
             const invoice = money(payment.invoiceValue);
             const wht = money(payment.whtAmount);
-            const payable = invoice - wht;
+            const payable = paymentDifference(invoice,wht);
             const received = money(payment.paymentReceived);
-            const balance = payable - received;
+            const balance = paymentDifference(payable,received);
 
             if(balance < 0){
                 return "Overpaid";
@@ -45510,9 +45518,9 @@ window.downloadPaymentsExcel = async function(projectId){
 
             const invoice = money(payment.invoiceValue);
             const wht = money(payment.whtAmount);
-            const payable = invoice - wht;
+            const payable = paymentDifference(invoice,wht);
             const received = money(payment.paymentReceived);
-            const balance = payable - received;
+            const balance = paymentDifference(payable,received);
 
             const row = register.getRow(rowNumber);
 
@@ -45524,14 +45532,14 @@ window.downloadPaymentsExcel = async function(projectId){
                 wht,
 
                 {
-                    formula: `D${rowNumber}-E${rowNumber}`,
+                    formula: `ROUND(D${rowNumber}-E${rowNumber},2)`,
                     result: payable
                 },
 
                 received,
 
                 {
-                    formula: `F${rowNumber}-G${rowNumber}`,
+                    formula: `ROUND(F${rowNumber}-G${rowNumber},2)`,
                     result: balance
                 },
 
@@ -45682,9 +45690,7 @@ window.downloadPaymentsExcel = async function(projectId){
 
                 return sum +
                     (
-                        money(p.invoiceValue) -
-                        money(p.whtAmount) -
-                        money(p.paymentReceived)
+                        paymentDifference(paymentDifference(money(p.invoiceValue),money(p.whtAmount)),money(p.paymentReceived))
                     );
 
             }, 0)
@@ -46096,7 +46102,7 @@ window.downloadPaymentsExcel = async function(projectId){
             }, 0);
 
         const totalBalance =
-            totalPayable - totalReceived;
+            paymentDifference(totalPayable,totalReceived);
 
         /* Contract Value */
 
@@ -46138,7 +46144,7 @@ window.downloadPaymentsExcel = async function(projectId){
 
         summary.getCell("B10").value = {
             formula:
-                `B8-B9`,
+                `ROUND(B8-B9,2)`,
             result: totalBalance
         };
 
