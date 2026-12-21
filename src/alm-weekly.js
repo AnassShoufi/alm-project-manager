@@ -1,6 +1,7 @@
 // Presentation only. Render saved weekly values without changing report records.
 (function (root) {
 'use strict';
+const marine = root.document?.documentElement?.dataset?.almTheme === 'marine';
 const rows = a => Array.isArray(a) ? a.filter(x => x && typeof x === 'object' && Object.values(x).some(present)) : [];
 function present(v) { return v != null && String(v).trim() !== ''; }
 const esc = v => String(present(v) ? v : '—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -20,7 +21,7 @@ function totals(a) {
 function ratio(p,a) { return p>0 && a!=null && a>=0 ? Math.round(a/p*100) : null; }
 function ring(label,data,color) {
   const [p,a]=totals(data), value=ratio(p,a);
-  return '<div class="wr-ring"><svg aria-hidden="true" viewBox="0 0 80 80"><circle cx="40" cy="40" r="34" fill="none" stroke="#e3eaf2" stroke-width="8"/>'+
+  return '<div class="wr-ring"><svg aria-hidden="true" viewBox="0 0 80 80"><circle cx="40" cy="40" r="34" fill="none" stroke="'+(marine?'#ffffff38':'#e3eaf2')+'" stroke-width="8"/>'+
     (value>0?'<circle cx="40" cy="40" r="34" fill="none" stroke="'+color+'" stroke-width="8" pathLength="100" stroke-dasharray="'+Math.min(value,100)+' 100" transform="rotate(-90 40 40)"/>':'')+
     '</svg><b style="font-size:'+(value>=1000?12:16)+'px">'+(value==null?'—':value+'%')+'</b><div><strong>'+label+'</strong><span>Actual <b>'+fmt(a)+'</b></span><span>Plan <b>'+fmt(p)+'</b></span></div></div>';
 }
@@ -30,7 +31,7 @@ function trend(project,r) {
   const series=history.map(x=>totals(x.manpower));
   const max=Math.max(1,...series.flat().filter(v=>v!=null));
   return '<div class="wr-trend"><strong>Workforce by week</strong><small>Plan <i></i> Actual <i></i></small><div class="wr-bars">'+
-    series.map((pair,i)=>'<div>'+pair.map((n,j)=>'<span data-n="'+fmt(n)+'" style="height:'+Math.max(0,Math.round(n/max*37))+'px;background:'+(j?'#008579':'#a4b8d3')+'">'+fmt(n)+'</span>').join('')+
+    series.map((pair,i)=>'<div>'+pair.map((n,j)=>'<span data-n="'+fmt(n)+'" style="height:'+Math.max(0,Math.round(n/max*37))+'px;background:'+(j?'#008579':marine?'#769bd2':'#a4b8d3')+'">'+fmt(n)+'</span>').join('')+
     '<b>W'+esc(history[i].weekNumber)+'</b></div>').join('')+'</div></div>';
 }
 const shared = `
@@ -46,10 +47,18 @@ const shared = `
 .wr-bars span{display:flex;justify-content:center;width:42%;max-width:24px;border-radius:3px 3px 0 0;font:10px/1 Arial;position:relative;align-items:flex-start;text-indent:0;white-space:nowrap;line-height:0;transform:translateY(0);color:transparent}
 .wr-bars span:before{content:attr(data-n);position:absolute;top:-8px;color:#183657}
 .wr-bars b{position:absolute;top:100%;font-size:10px}
+${marine ? `
+.wr-ring,.wr-trend{border:1px solid #dae3ed;background:#e1ecfa;border-radius:10px;padding:10px;min-width:0}
+.wr-ring{background:linear-gradient(120deg,#06384b,#00665f);border-color:#137878;color:#fff}
+.wr-ring+.wr-ring{background:linear-gradient(120deg,#142c59,#2459a6);border-color:#214983}
+.wr-ring span{display:block;color:#d8f2ff;font-size:12px}.wr-ring span b{color:#fff}
+.wr-trend small{float:right;color:#52637a}.wr-trend i{display:inline-block;width:8px;height:8px;background:#769bd2;border-radius:50%;margin-right:4px}.wr-trend i+i{background:#008579}
+.wr-bars{display:flex;justify-content:space-around;margin:18px 0 14px;height:37px;border-bottom:1px solid #c7d2e1;background:linear-gradient(#c3d6ed 1px,transparent 1px) 0 0/100% 50%}
+` : ""}
 @media screen and (max-width:800px){.wr-grid{grid-template-columns:1fr 1fr}.wr-trend{grid-column:1/-1}.wr-ring{padding:6px;gap:4px;grid-template-columns:1fr;justify-items:center}.wr-ring svg,.wr-ring>b{width:58px}}
 `;
 function dashboard(p,r) {
-  return '<div class="wr-grid">'+ring('Manpower',r.manpower,'#008579')+ring('Equipment',r.equipment,'#2765d5')+trend(p,r)+'</div>';
+  return '<div class="wr-grid">'+ring('Manpower',r.manpower,marine?'#63f1cd':'#008579')+ring('Equipment',r.equipment,marine?'#ffcb63':'#2765d5')+trend(p,r)+'</div>';
 }
 function summary(p,sorted,drafts) {
   const r=sorted[0]?.report;
@@ -113,6 +122,30 @@ figure img{width:100%;height:52mm;object-fit:contain;display:block;background:#e
 figcaption{padding:7px;white-space:pre-line}
 .sign{grid-template-columns:repeat(3,1fr)}.sign div{border-top:3px solid #25887c;padding:8px;background:#f2f6fb}.sign b{display:block;margin:4px 0}
 footer,.missing{margin-top:11px;color:#55677e;font-size:10px}footer{border-top:1px solid #d5e1ee;padding-top:6px;letter-spacing:.5px}
+${marine ? `
+body{margin:0;background:#132c48;font:12px/1.45 Arial,sans-serif;color:#142b4b;overflow-wrap:anywhere}
+main{background:#eaf1f9;padding:20px;box-shadow:0 6px 24px #1531541c}
+header{display:flex;align-items:center;gap:15px;padding:17px;background:linear-gradient(112deg,#081c37,#124777 67%,#066d72);color:white;border-radius:10px 10px 0 0;border-left:6px solid #ffb332}
+.strip{padding:9px 12px;background:#cedff1;border-radius:0 0 8px 8px}
+.strip small,.stats small,.sign small{display:block;text-transform:uppercase;letter-spacing:.7px;color:#334c67;font-size:9px;font-weight:bold}
+.stats{margin-top:8px}
+.stats div{border-left:0;padding:8px 11px;background:#155391;color:#fff;border-radius:7px}
+.stats div:nth-child(2){border-left:0;background:#ffcc69;color:#33280e}
+.stats div:nth-child(3){border-left:0;background:#076963}
+.stats div:last-child{border-left:0;background:#454885}
+.stats small{color:inherit;letter-spacing:1px}.stats b{font-size:17px;line-height:1.25}
+h2{display:flex;align-items:center;gap:8px;font-size:13px;margin:11px 0 0;break-after:avoid;background:#16395d;color:#fff;padding:6px 9px;border-radius:7px 7px 0 0}
+h2[data-area="plan"]{background:#07665f}h2[data-area="review"]{background:#214c85}
+h2[data-area="safety"]{background:#5b3e77}
+h2 b{background:#ffcd70;color:#0a2740;font-size:11px;padding:2px 6px;border-radius:4px}
+h2 small{margin-left:auto;color:#e5f3ff;font-size:11px;text-align:right}
+.wp-empty{background:#d5e4f4;color:#254767;border:0}
+.days{padding:6px;background:#d2e1f1}
+thead{display:table-header-group}th{text-align:left;background:#c1d6ed;color:#142f4d;font-size:10px}
+td:first-child{font-weight:bold}tbody tr{background:#f6faff}tr:nth-child(even){background:#e1ecf9}
+.ok{background:#b1edd8;color:#054737}.warn{background:#ffe3a0;color:#633600}
+.sign{grid-template-columns:repeat(3,1fr);background:#c0d5e7;gap:2px}.sign div{border-top:3px solid #25887c;padding:8px;background:#dcebf7}.sign b{display:block;margin:4px 0}
+` : ""}
 @media print{body{background:white;font-size:11px}nav{display:none}main{padding:0;box-shadow:none}td,th{padding:5px}table{font-size:10px}header{padding:12px}.wr-grid{grid-template-columns:1fr 1fr 1.7fr}.wr-ring{padding:7px;gap:6px}.wr-ring svg,.wr-ring>b{width:62px}}
 @media screen and (max-width:720px){main{padding:9px}header{flex-wrap:wrap;padding:10px;gap:8px}.strip,.stats{grid-template-columns:1fr 1fr}.photos{grid-template-columns:1fr}.days{grid-template-columns:repeat(4,1fr)}.scroll{overflow:auto}table{min-width:580px}.sign{grid-template-columns:1fr}}
 `;
@@ -248,7 +281,8 @@ function html(p,r,logo) {
   const h=r.hse||{}, review=r.reviewApproval||{}, missing=[];
   let count=0;
   function title(label,sub='') {
-    return '<h2><b>'+String(++count).padStart(2,'0')+'</b>'+label+'<small>'+sub+'</small></h2>';
+    const area=label.startsWith('Planning')?'plan':label.startsWith('Previous')?'review':/HSE|Corrective|issues/.test(label)?'safety':'site';
+    return (marine?'<h2 data-area="'+area+'">':'<h2>')+'<b>'+String(++count).padStart(2,'0')+'</b>'+label+'<small>'+sub+'</small></h2>';
   }
   function section(label,a,render) {
     if(!rows(a).length){missing.push(label);return '';}
