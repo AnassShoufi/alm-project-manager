@@ -50,7 +50,7 @@ test('Edit project lets administrators change currency and review only nonzero p
  vm.runInNewContext(html.slice(html.indexOf('function showCurrencyReview'),html.indexOf('function openNewProject')),ctx);
  const project={_supabaseId:'project',payments:[]};
  const db=[{id:'zero',payment_number:'1'},{id:'paid',payment_number:'1',invoice_value:150000,wht_amount:1500,payment_received:120000}];
- ctx.window={almRuntime:{getRepository:()=>({listProject:async()=>db.map(r=>({...r}))})}};
+ ctx.window={almRuntime:{auth:{client:{from:()=>({select:()=>({eq:()=>({order:async()=>({data:[]})})})})}},getRepository:()=>({listProject:async()=>db.map(r=>({...r}))})}};
  ctx.showCurrencyReview(project);
  field.value='USD';const pending=field.onchange();
  assert.throws(()=>ctx.currencyPlan(project),/Wait/);
