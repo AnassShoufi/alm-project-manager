@@ -73,7 +73,7 @@ test('Both planning headings appear on legacy reports, first week and explicit n
   }
 });
 
-test('Marine is opt-in and shows the same weekly content, totals and controls',async()=>{
+test('Marine is the default and shows the same weekly content, totals and controls',async()=>{
   const {readFileSync}=await import('node:fs');
   const {runInNewContext}=await import('node:vm');
   const code=readFileSync(new URL('./alm-weekly.js',import.meta.url),'utf8');
@@ -81,7 +81,7 @@ test('Marine is opt-in and shows the same weekly content, totals and controls',a
   const start=page.indexOf('if(new URLSearchParams(location.search)');
   const setup=page.slice(start,page.indexOf('</script>',start));
   const r={weekNumber:3,manpower:[{planned:8,actual:6}],equipment:[{planned:2,actual:2}],reviewApproval:{workPlan:{next:[activity]}}};
-  for(const [search,enabled] of [['',false],['?theme=other',false],['?theme=marine',true]]){
+  for(const [search,enabled] of [['',true],['?theme=other',true],['?theme=classic',false],['?type=recovery',true],['?theme=marine',true]]){
     const links=[];
     const context={location:{search},URLSearchParams,document:{documentElement:{dataset:{}},createElement:()=>({}),head:{appendChild:link=>links.push(link)}}};
     runInNewContext(setup,context);
