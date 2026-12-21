@@ -2,7 +2,7 @@
 const TABLES = ["weekly_reports","equipment","manpower_records","payments","variations"];
 const installed = new WeakSet();
 const clean = value => value === "" || value === undefined ? null : value;
-const num = value => { const n=Number(value ?? 0); return Number.isFinite(n)?n:0; };
+const num = value => { const n=Number(String(value ?? 0).replaceAll(',','')); return Number.isFinite(n)?n:0; };
 const legacy = (row,key="id") => String(row?.[key] ?? row?.id ?? "");
 function projectContext(projectId){
  const project=(window.projects||[]).find(p=>String(p.id)===String(projectId));
@@ -93,6 +93,7 @@ async function syncRows(ctx,table,rows){
   if(!row.id) row.id=table.toUpperCase()+"-"+Date.now()+"-"+Math.random().toString(36).slice(2,8);
   const id=String(row.id),payload=mapToDb(table,row),existing=byLegacy.get(id);
   if(existing){
+   if(table==='variations'&&row.paymentStages?.length){delete payload.submitted_value;delete payload.wht_amount}
    const changed=changedDbFields(payload,existing);
    if(changed.length){
     const patch=Object.fromEntries(changed.map(field=>[field,payload[field]]));
@@ -119,6 +120,7 @@ async function syncStages(ctx,variation){
   if(!st.stageId) st.stageId="stage-"+Date.now()+"-"+Math.random().toString(36).slice(2,8);
   const id=String(st.stageId);ids.add(id);
   const payload={legacy_stage_id:id,invoice_value:num(st.invoiceValue),wht_amount:num(st.whtAmount),
+   receipt_currency:clean(st.receiptCurrency),receipt_amount:clean(st.receiptAmount),exchange_rate:clean(st.exchangeRate),
    payment_received:num(st.paymentReceived??st.receivedValue),invoice_date:clean(st.invoiceDate),received_date:clean(st.receivedDate),
    file_id:clean(st.fileId),file_name:clean(st.fileName),file_type:clean(st.fileType)};
   const old=stageKey.get(id);
@@ -145,6 +147,21 @@ window.almSaveReceipt=function(projectId,row,receipt){
   if(!saved||saved.id!==row._almSupabaseId||changedDbFields(patch,saved).length)throw Error('Could not verify the saved receipt. Refresh before retrying.');
   Object.assign(row,receipt);
   return saved;
+ });
+ syncChain=work.catch(()=>{});
+ return work;
+};
+window.almSaveStageReceipt=function(pid,v,st,receipt){
+ const work=syncChain.then(async()=>{
+   const ctx=projectContext(pid);
+   if(!ctx||ctx.project.currency!=='USD'||!ctx.project.variations.includes(v)||!v.paymentStages.includes(st))throw Error('Reopen this variation before saving.');
+   if(!v._almSupabaseId)await syncRows(ctx,'variations',[v]);
+   if(!st._almSupabaseId)await syncStages(ctx,v);
+   if(!v._almSupabaseId||!st._almSupabaseId)throw Error('Stage is not yet saved. Check the connection.');
+   const patch={payment_received:receipt.paymentReceived,receipt_amount:receipt.receiptAmount,receipt_currency:receipt.receiptCurrency,exchange_rate:receipt.exchangeRate};
+   const saved=await ctx.repo.updateVariationPaymentStage(ctx.pid,v._almSupabaseId,st._almSupabaseId,patch);
+   if(!saved||saved.id!==st._almSupabaseId||changedDbFields(patch,saved).length)throw Error('Unable to verify stage payment. Refresh before retrying.');
+   Object.assign(st,receipt);
  });
  syncChain=work.catch(()=>{});
  return work;
@@ -193,7 +210,7 @@ async function hydrate(){
      const localStages=new Map((variation.paymentStages||[]).map(x=>[String(x.stageId),x]));
      variation.paymentStages=stages.map(st=>({...((localStages.get(String(st.legacy_stage_id)))||{}),
       _almSupabaseId:st.id,stageId:st.legacy_stage_id,invoiceValue:st.invoice_value,whtAmount:st.wht_amount,
-      paymentReceived:st.payment_received,invoiceDate:st.invoice_date,receivedDate:st.received_date,
+      receiptCurrency:st.receipt_currency,receiptAmount:st.receipt_amount,exchangeRate:st.exchange_rate,paymentReceived:st.payment_received,invoiceDate:st.invoice_date,receivedDate:st.received_date,
       fileId:st.file_id,fileName:st.file_name,fileType:st.file_type}));
      for(const st of localStages.values()) if(!st._almSupabaseId && !stages.some(x=>String(x.legacy_stage_id)===String(st.stageId))) variation.paymentStages.push(st);
     }
