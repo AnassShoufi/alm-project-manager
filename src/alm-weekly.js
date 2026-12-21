@@ -75,6 +75,7 @@ function resources(a,label,key) {
   return table(a,[[label,key],['Planned','planned'],['Actual','actual'],['Actual / plan',x=>bar(ratio(num(x.planned),num(x.actual)))],['Remarks','remarks']]);
 }
 const styles = `
+.wp-empty{background:#eef4fa;border-left:3px solid #80a6cd;padding:7px 10px;color:#415b73;break-inside:avoid}
 @page{size:A4 portrait;margin:10mm 10mm 13mm;@bottom-right{content:counter(page) " / " counter(pages);font:9px Arial;color:#526781}}
 *{box-sizing:border-box;print-color-adjust:exact;-webkit-print-color-adjust:exact}
 body{margin:0;background:#e6edf4;font:12px/1.45 Arial,sans-serif;color:#142b4b;overflow-wrap:anywhere}
@@ -139,18 +140,20 @@ function reviewError(item) {
   }
 }
 function reviewSection(p,r,title) {
-  const week=Number(r.weekNumber), items=reviewFor(p,r,week);
-  if(!items.length) return r.reviewApproval?.workPlan
-    ? '<div class="missing">Planned work review · '+(week===1?'First reporting week.':'No planned activities recorded in week '+(week-1)+'.')+'</div>' : '';
-  return title('Week '+week+' · Planned work review',assessment(items))+
+  const week=num(r.weekNumber)||0, items=reviewFor(p,r,week);
+  const heading='Previous week’s plan · Activities accomplished';
+  if(!items.length) return title(heading)+
+    '<div class="wp-empty">'+(week<=1?'First reporting week. No previous plan to assess.':'No planned activities recorded in week '+(week-1)+'.')+'</div>';
+  return title(heading,assessment(items))+
     '<div class="scroll">'+table(items,[['Planned in week '+(week-1),'work'],['Target','target'],
     ['Achieved?',x=>'<span class="chip '+(x.answer==='Yes'?'ok':'warn')+'">'+esc(x.answer||'Pending')+'</span>'],
     ['Reason for delay',x=>esc(x.answer==='No'?x.reason:null)],['Time recovery strategy',x=>esc(x.answer==='No'?x.recovery:null)]])+'</div>';
 }
 function nextSection(r,title) {
   const items=commitments(r);
-  if(!items.length) return planOf(r).noWork?title('Next week’s plan')+'<p>No work scheduled.</p>':'';
-  return title('Next week’s plan','Week '+(Number(r.weekNumber)+1))+
+  if(!items.length) return title('Planning for next week',num(r.weekNumber)>0?'Week '+(Number(r.weekNumber)+1):'')+
+    '<div class="wp-empty">'+(planOf(r).noWork?'No work scheduled.':'No plan recorded for next week.')+'</div>';
+  return title('Planning for next week',num(r.weekNumber)>0?'Week '+(Number(r.weekNumber)+1):'')+
     '<div class="scroll">'+table(items,[['Planned work','work'],['Location / measurable target','target']])+'</div>';
 }
 function planRow(item={}) {
@@ -169,8 +172,8 @@ function reviewRow(item,i) {
 function mountPlan(modal,project,report,editIndex) {
   const host=modal.querySelector('#weeklyPlan');
   const number=modal.querySelector('#weeklyReportWeekNumber');
-  host.innerHTML='<h3>Planned work review</h3><div id="wp-history"></div>'+
-    '<div class="wp-line"><h3>Next week’s plan <small id="wp-week"></small></h3><button type="button" class="action-btn" id="wp-add">+ Add activity</button></div>'+
+  host.innerHTML='<h3>Previous week’s plan · Activities accomplished</h3><div id="wp-history"></div>'+
+    '<div class="wp-line"><h3>Planning for next week <small id="wp-week"></small></h3><button type="button" class="action-btn" id="wp-add">+ Add activity</button></div>'+
     '<div id="wp-next"></div><label><input type="checkbox" id="wp-none" style="width:auto"> No work scheduled next week</label>';
   const history=host.querySelector('#wp-history'), next=host.querySelector('#wp-next');
   const none=host.querySelector('#wp-none'), add=host.querySelector('#wp-add');
@@ -192,7 +195,7 @@ function mountPlan(modal,project,report,editIndex) {
     items=cache.get(week)||reviewFor(project,report,week,project.weeklyReports?.[editIndex]);
     host.querySelector('#wp-week').textContent=week>0?'· Week '+(week+1):'';
     history.innerHTML=items.length?'<p>Activities planned in week '+(week-1)+' for week '+week+'</p>'+items.map(reviewRow).join(''):
-      '<p>'+(week<=1?'First reporting week.':'No planned activities recorded in week '+(week-1)+'.')+'</p>';
+      '<p>'+(week<=1?'First reporting week.':'No planned activities recorded in week '+(week-1)+'. To assess work here, add activities to that report’s plan first.')+'</p>';
   }
   number.addEventListener('input',updateWeek);
   number.addEventListener('change',updateWeek);
@@ -262,10 +265,11 @@ function html(p,r,logo) {
     '<div class="week">'+badge(r.status||'Draft')+'<b>Week '+esc(r.weekNumber)+'</b>'+date(r.startDate)+' – '+date(r.endDate)+'</div></header>'+
     grid('strip',[['Client',esc(p.client)],['Project manager',esc(r.projectManager||p.manager)],['Project start',date(r.projectStartDate)],['Report date',date(r.reportDate)]])+
     dashboard(p,r)+grid('stats',[['Work activities',rows(r.workProgress).length],['Issues logged',issues.length],['HSE status',esc(h.status)],['Rain stoppage',present(r.rainStoppageHours)?esc(r.rainStoppageHours)+' h':'—']])+
+    reviewSection(p,r,title)+nextSection(r,title)+
     title('Site conditions',esc(r.overallWeather))+'<div class="days">'+days.map(d=>'<div class="'+(/^(sunny|rainy|stormy|windy)$/i.test(r.weather?.[d])?r.weather[d].toLowerCase():'')+'"><b>'+d.slice(0,3)+'</b>'+esc(r.weather?.[d])+'</div>').join('')+'</div>'+
-    reviewSection(p,r,title)+
+
     section('Work progress',r.workProgress,a=>table(a,[['Activity','activity'],['Location','location'],['This week','progress',v=>bar(num(v))],['Remarks','remarks']]))+
-    nextSection(r,title)+
+
     section('Manpower',r.manpower,a=>resources(a,'Trade','trade'))+
     section('Equipment',r.equipment,a=>resources(a,'Equipment','name'))+
     section('Materials',r.materials,a=>table(a,[['Material','name'],['Unit','unit'],['Previous','availableFromPreviousWeek'],['Planned','planned'],['Delivered','delivered'],['Used','used'],['Balance','balance'],['Remarks','remarks']]))+
