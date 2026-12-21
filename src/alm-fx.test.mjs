@@ -24,16 +24,16 @@ test('Invalid exchange rates and amounts rejected',()=>{
  for(const r of ['0','-1','','1.2345678','Infinity'])assert.throws(()=>calculate('NGN','USD','1',r));
  assert.throws(()=>calculate('NGN','USD','1.004','1400'));
 });
-test('Payment register uses USD credit, WHT and separate NGN subtotal',()=>{
+test('Payment register uses USD credit, WHT and separate NGN subtotal',async()=>{
  const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
  const p={id:1,currency:'USD',contractValue:10000,payments:[{invoiceValue:2000,whtAmount:100}]};
  const elements={},getElementById=id=>elements[id]??={style:{}};
- const ctx={projects:[p],document:{getElementById},persist(){},escapeHTML:x=>x,almFX:{...globalThis.almFX,editor:(_,done)=>done(calculate('NGN','USD','1000','1500'))}};
+ let applied;const ctx={projects:[p],document:{getElementById},almSaveReceipt:async(id,row,data)=>Object.assign(row,data),persist(){},escapeHTML:x=>x,almFX:{...globalThis.almFX,editor:(_,done)=>applied=done(calculate('NGN','USD','1000','1500'))}};
  ctx.window=ctx;
  vm.runInNewContext(html.slice(html.indexOf('function getPaymentsProject'),html.indexOf('window.uploadPaymentInvoice =')),ctx);
  ctx.renderPaymentsSection(p);
  assert.match(elements.projectSectionContent.innerHTML,/Enter \/ edit payment/);
- ctx.editUsdReceipt(1,0);
+ ctx.editUsdReceipt(1,0);await applied;
  assert.equal(elements['payment-balance-0'].textContent,'900.00');
  assert.equal(elements['payments-total-balance'].textContent,'900.00');
  assert.match(elements.ngnTotal.textContent,/1,500,000.00/);
@@ -65,4 +65,40 @@ test('Edit project lets administrators change currency and review only nonzero p
  assert.equal(ctx.currencyPlan(project).paid.rate,'1500');
  field.value='NGN';await field.onchange();assert.equal(amount.value,'1500000');assert.equal(area.rows.length,0);
  assert.match(html,/currencyField.disabled=almIsProjectManager\(\);/);
+});
+
+test('Grouped NGN input, six-place rates and half-up kobo rounding',()=>{
+ const r=calculate('NGN','NGN','1,234,567.895','1,500.000001');
+ assert.equal(r.receiptAmount,1234567.90);
+ assert.equal(r.paymentReceived,823.05);
+ assert.throws(()=>calculate('NGN','NGN','12,34.11','1500'));
+ assert.equal(calculate('NGN','NGN','9,999.999','1000').receiptAmount,10000);
+});
+test('Apply keeps values on failure and closes only after receipt confirmation',async()=>{
+ const item=()=>({style:{},parentElement:{},focus(){},setAttribute(){},after(){}});
+ const inputs=[item(),item()],buttons=[item(),item()],selects=[item(),item()],out=item(),status=item();
+ const form={querySelectorAll:k=>({input:inputs,button:buttons,select:selects})[k],querySelector:()=>out};
+ const dialog={style:{},querySelector:()=>form,showModal(){},close(){this.closed=true}};
+ globalThis.document={createElement:k=>k==='dialog'?dialog:status,body:{append(){}}};
+ let count=0,received;
+ try{
+ almFX.editor({receiptCurrency:'NGN',receiptAmount:500,exchangeRate:1200},async x=>{if(!count++)throw Error('offline');received=x});
+ inputs[0].value='1,234,567.897';inputs[1].value='1,500';form.oninput();
+ assert.match(out.textContent,/1,234,567.90/);
+ const evt={preventDefault(){}};
+ await form.onsubmit(evt);
+ assert.equal(status.textContent,'offline');assert.ok(!dialog.closed);assert.equal(inputs[0].value,'1,234,567.897');
+ await form.onsubmit(evt);assert.ok(dialog.closed);assert.equal(received.receiptAmount,1234567.90);
+ }finally{delete globalThis.document}
+});
+test('Receipt write verifies returned payment before updating the local row',async()=>{
+ const p={id:'p',_supabaseId:'project',currency:'USD',payments:[{_almSupabaseId:'r',paymentReceived:5}]};
+ let mismatch=true;
+ const repo={updateProject:async(table,pid,id,patch)=>({id,...patch,...(mismatch?{payment_received:0}:{})})};
+ Object.assign(window,{projects:[p],almSession:{profile:{is_active:true}},almRuntime:{getRepository:()=>repo}});
+ const data=calculate('NGN','NGN','15,000.005','1500');
+ await assert.rejects(window.almSaveReceipt('p',p.payments[0],data),/verify/);
+ assert.equal(p.payments[0].paymentReceived,5);
+ mismatch=false;await window.almSaveReceipt('p',p.payments[0],data);
+ assert.equal(p.payments[0].receiptAmount,15000.01);
 });
