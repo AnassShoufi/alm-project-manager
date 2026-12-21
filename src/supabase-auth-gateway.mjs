@@ -28,6 +28,10 @@ export function createAlmAuth({createClient,uiClient}={}){
   const {data,error}=await client.from('app_users').select('user_id,display_name,role,is_active').eq('user_id',userId).maybeSingle();
   if(error)throw error;
   if(!data||!data.is_active){await client.auth.signOut();throw new Error('This account is not an active ALM ERP user.');}
+  if(data.role==='cfo'){
+   window.location.replace(new URL('./finance.html',window.location.href).href);
+   throw new Error('Opening project finance…');
+  }
   if(!['super_admin','full_access','project_manager'].includes(data.role)){await client.auth.signOut();throw new Error('This account has no supported ALM ERP role.');}
   return data;
  }
