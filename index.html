@@ -7706,7 +7706,7 @@ html.alm-auth-pending body>*:not(#almAuthGate):not(#almAuthSignOut){visibility:h
 #almAuthSignOut{position:fixed;right:14px;top:14px;z-index:1500;border:0;border-radius:7px;padding:8px 12px;background:#17243a;color:#fff;cursor:pointer;display:none}
 </style>
 
-<script src="./src/alm-fx.js?v=1"></script>
+<script src="./src/alm-fx.js?v=3"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
    <style id="alm-management-premium-style">
@@ -43709,12 +43709,18 @@ function paymentStatusBadge(status){
 window.editUsdReceipt=function(id,index){
  const project=getPaymentsProject(id),p=project?.payments?.[index];
  if(!p||project.currency!=='USD')return;
- almFX.editor(p,data=>{
-   if(project.payments[index]!==p)return;
-   Object.assign(p,data);
-   window.updatePaymentAmount(id,index,'paymentReceived',data.paymentReceived);
-   document.getElementById('fx-'+index).textContent=almFX.description(p);
-   document.getElementById('ngnTotal').textContent=nairaReceived(project);
+ almFX.editor(p,async data=>{
+   if(project.payments[index]!==p)throw Error('Payment changed. Reopen this row.');
+   if(typeof window.almSaveReceipt!=='function')throw Error('Cloud saving is unavailable. Check your connection and reload.');
+   await window.almSaveReceipt(id,p,data);
+   persist();
+   updatePaymentRowCalculations(id,index);
+   updatePaymentSummary(project);
+   const cell=document.getElementById('fx-'+index),total=document.getElementById('ngnTotal');
+   if(cell)cell.textContent=almFX.description(p);
+   if(total)total.textContent=nairaReceived(project);
+   const message=document.getElementById('receiptConfirmation');
+   if(message)message.textContent='Saved · '+almFX.description(p);
  });
 };
 function nairaReceived(project){
@@ -43821,7 +43827,7 @@ const outstandingBalance = totalInvoiced - totalReceived - (project.currency==='
                  FINANCIAL SUMMARY
 
             ================================================= -->
-${project.currency==="USD"?`<div style="background:#edf6ff;padding:12px;margin-bottom:14px;color:#154478;border-radius:8px">Contract, invoices and balances in USD · <b id="ngnTotal">${nairaReceived(project)}</b></div>`:"<p>Contract and payments in NGN</p>"}
+${project.currency==="USD"?`<div style="background:#edf6ff;padding:12px;margin-bottom:14px;color:#154478;border-radius:8px">Contract, invoices and balances in USD · <b id="ngnTotal">${nairaReceived(project)}</b><div role="status" id="receiptConfirmation" style="color:#17653d;font-weight:600"></div></div>`:"<p>Contract and payments in NGN</p>"}
 
             <div style="
                 display:grid;
@@ -69671,7 +69677,7 @@ try{
   import('./src/supabase-documents-drawings-bridge.mjs?v=20261218-10'),
   import('./src/supabase-todos-subcontractors-bridge.mjs?v=20261218-10'),
   import('./src/supabase-boq-reports-bridge.mjs?v=20261218-10'),
-  import('./src/supabase-operational-modules-bridge.mjs?v=20261221-review'),
+  import('./src/supabase-operational-modules-bridge.mjs?v=20261221-apply'),
   import('./src/supabase-progress-pictures-bridge.mjs?v=20261218-10'),
   import('./src/supabase-sync-notifications.mjs?v=20261218-10'),
   import('./src/alm-user-management.mjs')
