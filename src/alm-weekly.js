@@ -115,6 +115,132 @@ footer,.missing{margin-top:11px;color:#55677e;font-size:10px}footer{border-top:1
 @media print{body{background:white;font-size:11px}nav{display:none}main{padding:0;box-shadow:none}td,th{padding:5px}table{font-size:10px}header{padding:12px}.wr-grid{grid-template-columns:1fr 1fr 1.7fr}.wr-ring{padding:7px;gap:6px}.wr-ring svg,.wr-ring>b{width:62px}}
 @media screen and (max-width:720px){main{padding:9px}header{flex-wrap:wrap;padding:10px;gap:8px}.strip,.stats{grid-template-columns:1fr 1fr}.photos{grid-template-columns:1fr}.days{grid-template-columns:repeat(4,1fr)}.scroll{overflow:auto}table{min-width:580px}.sign{grid-template-columns:1fr}}
 `;
+// Store the original commitments with their assessment so later edits cannot
+// silently change the work against which the project manager reported.
+const planOf = r => r?.reviewApproval?.workPlan || {};
+const commitments = r => rows(planOf(r).next).filter(x=>present(x.work));
+function reviewFor(project,report,week,exclude) {
+  const saved=planOf(report);
+  if(Number(saved.sourceWeek)===week-1 && rows(saved.review).length) return rows(saved.review);
+  if(week<=1) return [];
+  const prior=rows(project.weeklyReports).find(x=>x!==exclude && x!==report && Number(x.weekNumber)===week-1);
+  return commitments(prior).map(({work,target})=>({work,target,answer:'',reason:'',recovery:''}));
+}
+function assessment(items) {
+  const yes=items.filter(x=>x.answer==='Yes').length;
+  const no=items.filter(x=>x.answer==='No').length;
+  return yes+' of '+items.length+' achieved · '+no+' not achieved'+(items.length>yes+no?' · '+(items.length-yes-no)+' pending':'');
+}
+function reviewError(item) {
+  if(!['Yes','No'].includes(item.answer)) return ['answer','Choose Yes or No for this activity.'];
+  if(item.answer==='No'){
+    if(!present(item.reason)) return ['reason','Explain why this activity was not achieved.'];
+    if(!present(item.recovery)) return ['recovery','Describe how you will recover the lost time.'];
+  }
+}
+function reviewSection(p,r,title) {
+  const week=Number(r.weekNumber), items=reviewFor(p,r,week);
+  if(!items.length) return r.reviewApproval?.workPlan
+    ? '<div class="missing">Planned work review · '+(week===1?'First reporting week.':'No planned activities recorded in week '+(week-1)+'.')+'</div>' : '';
+  return title('Week '+week+' · Planned work review',assessment(items))+
+    '<div class="scroll">'+table(items,[['Planned in week '+(week-1),'work'],['Target','target'],
+    ['Achieved?',x=>'<span class="chip '+(x.answer==='Yes'?'ok':'warn')+'">'+esc(x.answer||'Pending')+'</span>'],
+    ['Reason for delay',x=>esc(x.answer==='No'?x.reason:null)],['Time recovery strategy',x=>esc(x.answer==='No'?x.recovery:null)]])+'</div>';
+}
+function nextSection(r,title) {
+  const items=commitments(r);
+  if(!items.length) return planOf(r).noWork?title('Next week’s plan')+'<p>No work scheduled.</p>':'';
+  return title('Next week’s plan','Week '+(Number(r.weekNumber)+1))+
+    '<div class="scroll">'+table(items,[['Planned work','work'],['Location / measurable target','target']])+'</div>';
+}
+function planRow(item={}) {
+  return '<div class="wp-row"><input data-field="work" aria-label="Planned work" placeholder="Activity, e.g. Cast pile caps" value="'+(present(item.work)?esc(item.work):'')+'">'+
+    '<input data-field="target" aria-label="Location or target" placeholder="Location / target, e.g. Zone B · 8 caps" value="'+(present(item.target)?esc(item.target):'')+'">'+
+    '<button type="button" class="action-btn" data-remove>Remove</button></div>';
+}
+function reviewRow(item,i) {
+  return '<div class="wp-item"><div class="wp-line"><div><strong>'+ (i+1)+'. '+esc(item.work)+'</strong>'+
+    (present(item.target)?'<div>'+esc(item.target)+'</div>':'')+'</div>'+
+    '<label>Achieved? <select data-field="answer" required><option value="">Choose</option>'+
+    ['Yes','No'].map(x=>'<option'+(item.answer===x?' selected':'')+'>'+x+'</option>').join('')+'</select></label></div>'+
+    '<div class="wp-detail" '+(item.answer==='No'?'':'hidden')+'><label>Reason for delay *<textarea data-field="reason" rows="2" placeholder="What prevented completion?">'+(present(item.reason)?esc(item.reason):'')+'</textarea></label>'+
+    '<label>Time recovery strategy *<textarea data-field="recovery" rows="2" placeholder="Action, resources and revised completion date">'+(present(item.recovery)?esc(item.recovery):'')+'</textarea></label></div></div>';
+}
+function mountPlan(modal,project,report,editIndex) {
+  const host=modal.querySelector('#weeklyPlan');
+  const number=modal.querySelector('#weeklyReportWeekNumber');
+  host.innerHTML='<h3>Planned work review</h3><div id="wp-history"></div>'+
+    '<div class="wp-line"><h3>Next week’s plan <small id="wp-week"></small></h3><button type="button" class="action-btn" id="wp-add">+ Add activity</button></div>'+
+    '<div id="wp-next"></div><label><input type="checkbox" id="wp-none" style="width:auto"> No work scheduled next week</label>';
+  const history=host.querySelector('#wp-history'), next=host.querySelector('#wp-next');
+  const none=host.querySelector('#wp-none'), add=host.querySelector('#wp-add');
+  const field=(node,key)=>node.querySelector('[data-field="'+key+'"]');
+  const cache=new Map();
+  let active, items=[];
+  function readReview(clean=false){
+    return Array.from(history.querySelectorAll('.wp-item'),(node,i)=>{
+      const answer=field(node,'answer').value;
+      const get=k=>clean && answer!=='No'?'':field(node,k).value.trim();
+      return {work:items[i].work,target:items[i].target||'',answer,reason:get('reason'),recovery:get('recovery')};
+    });
+  }
+  function updateWeek(){
+    const week=Number(number.value);
+    if(active===week)return;
+    if(active!=null)cache.set(active,readReview());
+    active=week;
+    items=cache.get(week)||reviewFor(project,report,week,project.weeklyReports?.[editIndex]);
+    host.querySelector('#wp-week').textContent=week>0?'· Week '+(week+1):'';
+    history.innerHTML=items.length?'<p>Activities planned in week '+(week-1)+' for week '+week+'</p>'+items.map(reviewRow).join(''):
+      '<p>'+(week<=1?'First reporting week.':'No planned activities recorded in week '+(week-1)+'.')+'</p>';
+  }
+  number.addEventListener('input',updateWeek);
+  number.addEventListener('change',updateWeek);
+  history.addEventListener('change',event=>{
+    if(event.target.dataset.field==='answer'){
+      event.target.closest('.wp-item').querySelector('.wp-detail').hidden=event.target.value!=='No';
+    }
+  });
+  function append(item){next.insertAdjacentHTML('beforeend',planRow(item));}
+  commitments(report).forEach(append);
+  if(!next.children.length)append();
+  add.onclick=()=>{append();field(next.lastElementChild,'work').focus();};
+  next.onclick=e=>{
+    if(!e.target.hasAttribute('data-remove')) return;
+    e.target.closest('.wp-row').remove();
+    if(!next.children.length)append();
+  };
+  none.checked=!!planOf(report).noWork && !commitments(report).length;
+  none.onchange=()=>{
+    if(none.checked && Array.from(next.querySelectorAll('input')).some(x=>present(x.value))){
+      none.checked=false;
+      alert('Remove planned activities before selecting no work.');
+    }
+    add.disabled=none.checked;
+    next.hidden=none.checked;
+  };
+  none.onchange();
+  updateWeek();
+  function fail(input,message){input.focus();input.setCustomValidity(message);input.reportValidity();input.setCustomValidity('');return null;}
+  modal.readWorkPlan=()=>{
+    updateWeek();
+    const review=readReview(true), planned=[];
+    for(const [i,item] of review.entries()){
+      const error=reviewError(item);
+      if(error)return fail(field(history.querySelectorAll('.wp-item')[i],error[0]),error[1]);
+    }
+    if(!none.checked){
+      for(const node of next.children){
+        const work=field(node,'work').value.trim(),target=field(node,'target').value.trim();
+        if(!work && target)return fail(field(node,'work'),'Enter the activity for this target.');
+        if(work)planned.push({work,target});
+      }
+      if(!planned.length)return fail(field(next,'work'),'Enter next week’s work or select No work scheduled.');
+    }
+    return {sourceWeek:active-1,review,next:planned,noWork:none.checked};
+  };
+}
+
 function html(p,r,logo) {
   const h=r.hse||{}, review=r.reviewApproval||{}, missing=[];
   let count=0;
@@ -137,7 +263,9 @@ function html(p,r,logo) {
     grid('strip',[['Client',esc(p.client)],['Project manager',esc(r.projectManager||p.manager)],['Project start',date(r.projectStartDate)],['Report date',date(r.reportDate)]])+
     dashboard(p,r)+grid('stats',[['Work activities',rows(r.workProgress).length],['Issues logged',issues.length],['HSE status',esc(h.status)],['Rain stoppage',present(r.rainStoppageHours)?esc(r.rainStoppageHours)+' h':'—']])+
     title('Site conditions',esc(r.overallWeather))+'<div class="days">'+days.map(d=>'<div class="'+(/^(sunny|rainy|stormy|windy)$/i.test(r.weather?.[d])?r.weather[d].toLowerCase():'')+'"><b>'+d.slice(0,3)+'</b>'+esc(r.weather?.[d])+'</div>').join('')+'</div>'+
+    reviewSection(p,r,title)+
     section('Work progress',r.workProgress,a=>table(a,[['Activity','activity'],['Location','location'],['This week','progress',v=>bar(num(v))],['Remarks','remarks']]))+
+    nextSection(r,title)+
     section('Manpower',r.manpower,a=>resources(a,'Trade','trade'))+
     section('Equipment',r.equipment,a=>resources(a,'Equipment','name'))+
     section('Materials',r.materials,a=>table(a,[['Material','name'],['Unit','unit'],['Previous','availableFromPreviousWeek'],['Planned','planned'],['Delivered','delivered'],['Used','used'],['Balance','balance'],['Remarks','remarks']]))+
@@ -156,5 +284,5 @@ function html(p,r,logo) {
       return '<div><small>'+['Prepared by','Reviewed by','Approved by'][i]+'</small><b>'+esc(x.name)+'</b>'+esc(x.role)+'<br>'+date(x.date)+'</div>';
     }).join('')+'</div><footer>AL-MANSOUR ENGINEERING &amp; CONTRACTING LTD &nbsp; / &nbsp; '+page+' &nbsp; / &nbsp; CONFIDENTIAL</footer></main></body></html>';
 }
-root.almWeekly={html,summary};
+root.almWeekly={html,summary,mountPlan,reviewFor,reviewError};
 })(globalThis);
