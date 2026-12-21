@@ -47,3 +47,36 @@ test('sync comparison returns only genuinely changed columns',()=>{
  const existing={invoice_value:'1000.00',wht_amount:50,status:'Draft'};
  assert.deepEqual(changedDbFields(payload,existing),['invoice_value','status']);
 });
+
+test('Two rapid variation deletes wait for a pending stage update and use parent cascade',async()=>{
+ const prior=globalThis.window;
+ const calls=[],errors=[],p={id:1,_supabaseId:'project'};
+ const start=Promise.withResolvers(),resume=Promise.withResolvers(),ready=Promise.withResolvers();
+ const parents=['A','B'].map(id=>({id,...mapToDb('variations',{id})}));
+ const stage={id:'child',legacy_stage_id:'s',invoice_value:0,wht_amount:0,payment_received:0,invoice_date:null,received_date:null,file_id:null,file_name:null,file_type:null};
+ const repo={
+  listProject:async table=>table==='variations'?parents:[],
+  listVariationPaymentStages:async(pid,id)=>id==='A'?[stage]:[],
+  updateVariationPaymentStage:async(pid,id,sid,patch)=>{
+    calls.push('patch');start.resolve(patch);await resume.promise;calls.push('saved');
+  },
+  deleteProject:async(table,pid,id)=>{calls.push('delete '+id);parents.splice(parents.findIndex(x=>x.id===id),1)}
+ };
+ globalThis.window={projects:[p],almRuntime:{getRepository:()=>repo},almSession:{profile:{is_active:true}},
+  addEventListener(){},dispatchEvent(e){if(e.type==='alm:sync-error')errors.push(e.detail);else ready.resolve()},
+  updateVariationStageAmount(){p.variations[0].paymentStages[0].invoiceValue=10},
+  async deleteVariation(pid,index){p.variations.splice(index,1)}
+ };
+ try{
+  await import('./supabase-operational-modules-bridge.mjs?race');
+  await ready.promise;
+  assert.deepEqual(calls,[]);
+  window.updateVariationStageAmount(1);
+  const patch=await start.promise;
+  const a=window.deleteVariation(1,0),b=window.deleteVariation(1,0);
+  await new Promise(r=>setImmediate(r));
+  assert.deepEqual(calls,['patch']);assert.deepEqual(patch,{invoice_value:10});
+  resume.resolve();await Promise.all([a,b]);
+  assert.deepEqual(calls,['patch','saved','delete A','delete B']);assert.deepEqual(errors,[]);
+ }finally{resume.resolve();globalThis.window=prior}
+});
