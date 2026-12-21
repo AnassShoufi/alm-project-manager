@@ -79,10 +79,12 @@ function renderUsers(data){
  host.innerHTML=(data.users||[]).map(u=>{
   const assigned=data.memberships.filter(m=>m.user_id===u.user_id&&m.is_active).map(m=>m.project_id);
   const isSelf=u.user_id===profile()?.user_id;
+  const finance=u.role==='cfo';
   return `<article class="almua-user" data-user="${esc(u.user_id)}">
    <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><strong>${esc(u.display_name)}</strong><span style="font-size:12px;color:#64748b">${esc(u.email||'Email not recorded')} · ${u.is_active?'Active':'Inactive'}</span></div>
    <div class="almua-grid" style="margin-top:10px">
-    <label>Role<br><select data-role ${isSelf?'disabled':''}>
+    <label>Role<br><select data-role ${isSelf||finance?'disabled':''}>
+     ${finance?'<option value="cfo" selected>CFO · Project finance</option>':''}
      <option value="super_admin" ${u.role==='super_admin'?'selected':''} ${u.role==='super_admin'?'':'disabled'}>Super Admin</option>
      <option value="full_access" ${u.role==='full_access'?'selected':''}>Full Access</option>
      <option value="project_manager" ${u.role==='project_manager'?'selected':''}>Project Manager</option>
