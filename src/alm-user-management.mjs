@@ -1,3 +1,4 @@
+import {passwordDialog,addChangeButton} from './alm-passwords.mjs';
 // Super Admin-only in-app user and project assignment panel.
 // Requires the reviewed project-manager migration and the alm-user-admin Edge Function.
 const STYLE_ID='almUserAdminStyles';
@@ -35,14 +36,14 @@ function ensureUi(){
   <div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><h2 style="margin:0">User & Project Management</h2><button type="button" class="secondary" data-close>Close</button></div>
   <p style="color:#64748b;font-size:13px">Only Super Admin can invite users, change roles and assign projects. Project Managers can access assigned projects only.</p>
   <div class="almua-user">
-   <h3 style="margin:0 0 10px">Invite a user</h3>
+   <h3 style="margin:0 0 10px">Add a user</h3>
    <div class="almua-grid">
     <label>Full name<br><input id="almuaName" type="text" style="width:100%"></label>
     <label>Email<br><input id="almuaEmail" type="email" style="width:100%"></label>
     <label>Role<br><select id="almuaRole" style="width:100%"><option value="project_manager">Project Manager</option><option value="full_access">Full Access</option></select></label>
    </div>
    <div id="almuaInviteProjects" class="almua-projects"></div>
-   <button id="almuaInvite" type="button">Send invitation</button>
+   <button type="button" id="almGenerateUser">Create &amp; generate password</button> <button class="secondary" id="almuaInvite" type="button">Send invitation</button>
   </div>
   <div id="almuaStatus" class="almua-status" aria-live="polite"></div>
   <h3>Existing users and assignments</h3>
@@ -50,6 +51,12 @@ function ensureUi(){
  </section>`;
  modal.addEventListener('click',e=>{if(e.target===modal||e.target.closest('[data-close]'))modal.style.display='none';});
  document.body.appendChild(modal);
+ document.getElementById('almGenerateUser').onclick=()=>{
+  const name=document.getElementById('almuaName').value.trim(),field=document.getElementById('almuaEmail'),email=field.value.trim().toLowerCase(),role=document.getElementById('almuaRole').value;
+  const projects=role==='project_manager'?selectedProjects(document.getElementById('almuaInviteProjects')):[];
+  if(!name||!email||!field.checkValidity()||projects.length>1)return setStatus('Enter a valid name and email and select at most one project.');
+  passwordDialog(client(),window.almSession.user.email,{action:'create',name,email,role,projects},()=>{field.value='';document.getElementById('almuaName').value='';refresh()});
+ };
  document.getElementById('almuaInvite').addEventListener('click',inviteUser);
  document.getElementById('almuaRole').addEventListener('change',renderInviteProjects);
 }
@@ -92,12 +99,15 @@ function renderUsers(data){
     <label>Account status<br><select data-active ${isSelf?'disabled':''}><option value="true" ${u.is_active?'selected':''}>Active</option><option value="false" ${!u.is_active?'selected':''}>Inactive</option></select></label>
    </div>
    <div class="almua-projects" data-projects ${u.role==='project_manager'?'':'hidden'}>${projectChecks(data.projects,assigned,u.user_id)}</div>
-   <div style="display:flex;justify-content:flex-end"><button type="button" data-save ${isSelf?'disabled':''}>Save user & assignments</button></div>
+   <div style="display:flex;justify-content:flex-end">${!isSelf&&u.is_active&&u.role!=='super_admin'?'<button type="button" class="secondary" data-reset>Reset / Generate password</button>':''}<button type="button" data-save ${isSelf?'disabled':''}>Save user & assignments</button></div>
   </article>`;
  }).join('')||'<p>No users found.</p>';
  host.querySelectorAll('[data-user]').forEach(card=>{
   const role=card.querySelector('[data-role]'),box=card.querySelector('[data-projects]');
   role.addEventListener('change',()=>{box.hidden=role.value!=='project_manager';});
+  const reset=card.querySelector('[data-reset]');
+  const employee=data.users.find(x=>x.user_id===card.dataset.user);
+  if(reset&&employee)reset.onclick=()=>passwordDialog(client(),window.almSession.user.email,{action:'reset',id:employee.user_id,email:employee.email},refresh);
   card.querySelector('[data-save]').addEventListener('click',()=>saveUser(card));
  });
 }
@@ -149,9 +159,9 @@ async function inviteUser(){
  finally{busy=false;}
 }
 function install(){
- if(profile()?.role!=='super_admin')return;
- ensureUi();
+ if(profile()?.role==='super_admin')ensureUi();
+ if(window.almSession?.user?.email)addChangeButton(client(),window.almSession.user.email);
 }
 window.addEventListener('alm:authenticated',install);
-window.addEventListener('alm:signed-out',()=>{document.getElementById(BUTTON_ID)?.remove();document.getElementById(MODAL_ID)?.remove();});
+window.addEventListener('alm:signed-out',()=>{document.getElementById('almPersonalPassword')?.remove();document.getElementById('almCredentialDialog')?.remove();document.getElementById(BUTTON_ID)?.remove();document.getElementById(MODAL_ID)?.remove();});
 if(window.almSession)install();
