@@ -102,3 +102,17 @@ test('Receipt write verifies returned payment before updating the local row',asy
  mismatch=false;await window.almSaveReceipt('p',p.payments[0],data);
  assert.equal(p.payments[0].receiptAmount,15000.01);
 });
+
+test('Settlement compares cents in the live register and Excel',()=>{
+ const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+ const ctx={};ctx.window=ctx;
+ vm.runInNewContext(html.slice(html.indexOf('function getPaymentsProject'),html.indexOf('window.uploadPaymentInvoice =')),ctx);
+ vm.runInNewContext('const money=Number;'+html.match(/function paymentStatus\(payment\)\{[\s\S]*?\n        \}/)[0],ctx);
+ for(const [received,status] of [[0.19,'Fully Paid'],[0.18,'Partially Paid'],[0.20,'Overpaid']]){
+  const row={invoiceValue:0.2,whtAmount:0.01,paymentReceived:received};
+  assert.equal(ctx.getPaymentStatus(row),status);
+  assert.equal(ctx.paymentStatus(row),status);
+  assert.equal(ctx.paymentRegisterBalance({currency:'USD',payments:[row]}),(19-Math.round(received*100))/100);
+ }
+ assert.ok(html.includes('ROUND(F${rowNumber}-G${rowNumber},2)'));
+});
