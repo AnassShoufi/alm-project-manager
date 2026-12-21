@@ -29,13 +29,13 @@ function render(){
  for(const r of selected){
   const a=el('article',''),head=el('div',''),info=el('div',''),b=el('button','Edit amounts'),dl=el('dl','');
   head.className='row';info.append(el('small',projectName(r)+' · '+kinds[r.kind]+' · '+(r.currency||'NGN')),el('strong',r.label||kinds[r.kind]));
-  b.onclick=()=>openEditor(r);head.append(info,b);a.append(head);
+  if(r.derived){b.textContent='Sum of stages';b.disabled=true}else b.onclick=()=>openEditor(r);head.append(info,b);a.append(head);
   for(const [k,v] of Object.entries(r.amounts)){
    const text=v==null?'—':k.endsWith('_date')?v:String(v).replace(/\B(?=(\d{3})+(?!\d))/g,',');
    const pair=el('div','');pair.append(el('dt',label(k)),el('dd',text));dl.append(pair)
   }
   a.append(dl);
-  if(r.kind==='payments'&&r.currency==='USD')a.append(el('strong',almFX.description({...r,paymentReceived:r.amounts.payment_received})));if(r.summary)a.append(el('small',r.summary));list.append(a)
+  if(['payments','variation_payment_stages'].includes(r.kind)&&r.currency==='USD')a.append(el('strong',almFX.description({...r,paymentReceived:r.amounts.payment_received})));if(r.summary)a.append(el('small',r.summary));list.append(a)
  }
 }
 async function load(){
@@ -55,7 +55,7 @@ function openEditor(r){
  for(const [k,v] of Object.entries(r.amounts)){
   const l=el('label',label(k)),i=document.createElement('input');i.name=k;
   if(k.endsWith('_date'))i.type='date';else{i.type='text';i.inputMode='decimal';i.pattern='[0-9]{1,18}([.][0-9]{1,2})?';i.required=true}
-  if(k==='payment_received'&&r.currency==='USD'&&r.kind==='payments'){
+  if(k==='payment_received'&&r.currency==='USD'&&['payments','variation_payment_stages'].includes(r.kind)){
    i.readOnly=true;
    const btn=el('button','Enter / edit payment');btn.type='button';
    const preview=el('small',almFX.description({...r,paymentReceived:v}));
@@ -73,7 +73,7 @@ $('edit').oncancel=e=>{if($('save').disabled)e.preventDefault()};
 $('form').onsubmit=async e=>{
  e.preventDefault();if($('save').disabled)return;const r=editing;
  const patch=Object.fromEntries([...new FormData(e.target)].map(([k,v])=>[k,v||null]));
- if(r.kind==='payments'&&r.currency==='USD'&&r.paymentReceived!==undefined)
+ if(['payments','variation_payment_stages'].includes(r.kind)&&r.currency==='USD'&&r.paymentReceived!==undefined)
    Object.assign(patch,{receipt_currency:r.receiptCurrency,receipt_amount:r.receiptAmount,exchange_rate:r.exchangeRate});
  if(Object.keys(patch).every(k=>patch[k]===r.amounts[k])){$('edit').close();return}
  $('cancel').disabled=$('save').disabled=true;
