@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Project finance · ALM ERP</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f5fa;color:#102342;font:15px/1.5 system-ui}header,nav,.row,footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{background:#0b1c39;color:white;padding:18px 5%;border-bottom:4px solid #efa823}header strong{letter-spacing:1px;color:#ffca66}header span{flex:1}main{width:min(1180px,92%);margin:32px auto}h1{font-size:28px;margin:0 0 16px}nav{margin-bottom:18px}label{display:grid;gap:5px;font-size:13px;font-weight:600}nav label{flex:1;min-width:200px}input,select,button{border-radius:7px;padding:10px 14px;border:1px solid #cbd6e5;min-width:0;font:inherit;background:white;color:#142946}button{cursor:pointer;font-weight:600}button:disabled{opacity:.6}button.primary{color:white;background:#185cb6;border-color:#185cb6}button:hover{filter:brightness(.95)}article,dialog{background:white;border:1px solid #dae3ee;border-radius:14px;margin-bottom:15px;color:inherit;padding:20px}.row{justify-content:space-between}article strong{font-size:18px}small{color:#526780;font-size:13px;display:block}dl,#fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:14px}dt{font-size:13px;color:#546880;text-transform:capitalize}dd{margin:2px 0;font-weight:600;font-size:17px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}dialog{width:min(490px,95%);margin:auto}dialog::backdrop{background:#0b1c3980}footer{justify-content:flex-end;margin-top:18px}#error{color:#992a29}#status{margin:14px 0}h2{font-size:18px}
+</style>
+<header><strong>ALM</strong><span>Project Manager &nbsp; / &nbsp; Finance</span><button id="out">Sign out</button></header>
+<main><h1>Project finance</h1><nav><label>Project<select id="project"></select></label><label>Financial records<select id="kind"></select></label><button id="reload">Refresh</button></nav>
+<div role="status" id="status">Checking access…</div><section id="list"></section></main>
+<dialog id="edit"><form id="form"><small id="caption"></small><h2 id="title"></h2><div id="fields"></div><p role="alert" id="error"></p><footer><button type="button" id="cancel">Cancel</button><button class="primary" id="save">Save changes</button></footer></form></dialog>
+<script type="module">
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { ALM_SUPABASE_URL,ALM_SUPABASE_PUBLISHABLE_KEY } from './src/supabase-auth-gateway.mjs';
+const db=createClient(ALM_SUPABASE_URL,ALM_SUPABASE_PUBLISHABLE_KEY);
+const $=id=>document.getElementById(id), el=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e};
+const kinds={projects:'Contracts',payments:'Payments',variations:'Variations',variation_payment_stages:'Variation invoices',subcontractors:'Subcontracts',subcontractor_work_items:'Rates',subcontractor_progress_stages:'Subcontract payments'};
+const label=k=>k.replaceAll('_',' ').replace('wht','WHT').replace(/^./,s=>s.toUpperCase());
+let rows=[],editing=null,owner=null;
+function leave(){rows=[];$('edit').close();$('list').replaceChildren();location.replace('./')}
+db.auth.onAuthStateChange((event,s)=>{if(event==='SIGNED_OUT'||(owner&&s?.user.id!==owner))leave()});
+$('out').onclick=async()=>{const {error}=await db.auth.signOut({scope:'local'});if(error)$('status').textContent=error.message;else leave()};
+$('kind').add(new Option('All financial records',''));
+for(const [key,text] of Object.entries(kinds))$('kind').add(new Option(text,key));
+function projectName(r){return rows.find(p=>p.kind==='projects'&&p.id===r.project)?.label||'Project'}
+function render(){
+ const list=$('list');list.replaceChildren();
+ const selected=rows.filter(r=>(!$('project').value||r.project===$('project').value)&&(!$('kind').value||r.kind===$('kind').value));
+ $('status').textContent=selected.length+' financial records · '+($('project').selectedOptions[0]?.text||'All projects');
+ for(const r of selected){
+  const a=el('article',''),head=el('div',''),info=el('div',''),b=el('button','Edit amounts'),dl=el('dl','');
+  head.className='row';info.append(el('small',projectName(r)+' · '+kinds[r.kind]+' · '+(r.currency||'Currency unset')),el('strong',r.label||kinds[r.kind]));
+  b.onclick=()=>openEditor(r);head.append(info,b);a.append(head);
+  for(const [k,v] of Object.entries(r.amounts)){
+   const text=v==null?'—':k.endsWith('_date')?v:String(v).replace(/\B(?=(\d{3})+(?!\d))/g,',');
+   const pair=el('div','');pair.append(el('dt',label(k)),el('dd',text));dl.append(pair)
+  }
+  a.append(dl);if(r.summary)a.append(el('small',r.summary));list.append(a)
+ }
+}
+async function load(){
+ $('reload').disabled=true;$('list').replaceChildren();$('status').textContent='Loading financial records…';
+ try{
+ const {data,error}=await db.rpc('alm_cfo_finance',{});
+ if(error||!Array.isArray(data))throw Error('Unable to load financial records. Check access and refresh.');
+ rows=data;const p=$('project'),before=p.value;p.replaceChildren(new Option('All projects',''));
+ for(const r of rows.filter(r=>r.kind==='projects').sort((a,b)=>a.label.localeCompare(b.label)))p.add(new Option(r.label,r.id));
+ if([...p.options].some(o=>o.value===before))p.value=before;render();return true
+ }catch(e){rows=[];$('project').replaceChildren();$('status').textContent=e.message;return false}
+ finally{$('reload').disabled=false}
+}
+function openEditor(r){
+ editing=r;$('caption').textContent=projectName(r)+' · '+kinds[r.kind]+' · '+(r.currency||'Currency unset');
+ $('title').textContent=r.label;$('fields').replaceChildren();$('error').textContent='';
+ for(const [k,v] of Object.entries(r.amounts)){
+  const l=el('label',label(k)),i=document.createElement('input');i.name=k;
+  if(k.endsWith('_date'))i.type='date';else{i.type='text';i.inputMode='decimal';i.pattern='[0-9]{1,18}([.][0-9]{1,2})?';i.required=true}
+  i.value=v??'';l.append(i);$('fields').append(l)
+ }
+ $('edit').showModal()
+}
+$('cancel').onclick=()=>$('edit').close();
+$('edit').oncancel=e=>{if($('save').disabled)e.preventDefault()};
+$('form').onsubmit=async e=>{
+ e.preventDefault();if($('save').disabled)return;const r=editing;
+ const patch=Object.fromEntries([...new FormData(e.target)].map(([k,v])=>[k,v||null]));
+ if(Object.keys(patch).every(k=>patch[k]===r.amounts[k])){$('edit').close();return}
+ $('cancel').disabled=$('save').disabled=true;
+ try{
+ const {data,error}=await db.rpc('alm_cfo_finance',{kind:r.kind,row_id:r.id,revision:r.version,patch});
+ if(error||data!==true)throw Error(error?.message||'Save not confirmed. Refresh before retrying.');
+ $('edit').close();if(await load())$('status').textContent='Saved · '+$('status').textContent;else $('status').textContent='Saved. Refresh to load current values.'
+ }catch(err){$('error').textContent=err.message}
+ finally{$('cancel').disabled=$('save').disabled=false}
+};
+$('reload').onclick=load;$('project').onchange=$('kind').onchange=render;
+const {data:{user}}=await db.auth.getUser();
+if(!user)leave();else{owner=user.id;await load()}
+</script></html>
