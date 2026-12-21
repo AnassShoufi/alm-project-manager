@@ -8,6 +8,7 @@
 <div role="status" id="status">Checking access…</div><section id="list"></section></main>
 <dialog id="edit"><form id="form"><small id="caption"></small><h2 id="title"></h2><div id="fields"></div><p role="alert" id="error"></p><footer><button type="button" id="cancel">Cancel</button><button class="primary" id="save">Save changes</button></footer></form></dialog>
 <script type="module">
+import {loginState,addChangeButton} from './src/alm-passwords.mjs';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { ALM_SUPABASE_URL,ALM_SUPABASE_PUBLISHABLE_KEY } from './src/supabase-auth-gateway.mjs';
 const db=createClient(ALM_SUPABASE_URL,ALM_SUPABASE_PUBLISHABLE_KEY);
@@ -73,5 +74,5 @@ $('form').onsubmit=async e=>{
 };
 $('reload').onclick=load;$('project').onchange=$('kind').onchange=render;
 const {data:{user}}=await db.auth.getUser();
-if(!user)leave();else{owner=user.id;await load()}
+if(!user||await loginState(db)!=='ready')leave();else{owner=user.id;addChangeButton(db,user.email,$('out'));await load()}
 </script></html>
