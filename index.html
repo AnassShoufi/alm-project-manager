@@ -9337,6 +9337,7 @@ html.alm-auth-pending body>*:not(#almAuthGate):not(#almAuthSignOut){visibility:h
                         <label>Start Date</label>
                         <input id="startDate" type="date">
                     </div>
+<div id="almRateReview" hidden style="grid-column:1/-1;background:#edf5ff;padding:14px;line-height:1.6;border-radius:10px;color:#153758"></div>
 
                     <div class="form-group">
                         <label>Planned Completion</label>
@@ -23435,6 +23436,59 @@ function statusBadge(status){
    NEW PROJECT
 ========================= */
 
+function showCurrencyReview(project){
+ const field=document.getElementById('contractCurrency'),amount=document.getElementById('contractValue');
+ const area=document.getElementById('almRateReview');
+ const fmt=n=>Number(n||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+ const src=project?.currency||'NGN';
+ const original=amount.value;
+ area.replaceChildren();area.hidden=true;
+ field.onchange=()=>{
+   area.replaceChildren();area.hidden=true;
+   if(!project)return;
+   const dest=field.value;
+   amount.value=src===dest?original:'';
+   if(src===dest)return;
+   area.hidden=false;
+   area.textContent='Previous contract: '+src+' '+fmt(original)+'. Enter the agreed contract value in '+dest+' above. Review each historical rate below. Invoice, WHT and payment will convert together.';
+   (project.payments||[]).forEach((p,index)=>{
+     if(![p.invoiceValue,p.whtAmount,p.paymentReceived].some(Number))return;
+     const row=document.createElement('div');
+     row.style.cssText='padding:10px 0;border-top:1px solid #ccd9e8;margin-top:10px';
+     const caption=document.createElement('strong'),rate=document.createElement('input'),result=document.createElement('div');
+     const values=[p.invoiceValue,p.whtAmount,p.paymentReceived].map(n=>Number(n||0));
+     caption.textContent='Payment '+(p.paymentNumber||index+1)+' · '+(p.paymentDate||'Undated')+' · '+src+' '+fmt(values[2]);
+     rate.dataset.row=index;rate.type='number';rate.min='0.000001';rate.step='0.000001';rate.max='99999999.999999';rate.required=true;
+     rate.placeholder='NGN per 1 USD';rate.setAttribute('aria-label','NGN per USD for payment '+(index+1));
+     if(p.exchangeRate){rate.value=p.exchangeRate;rate.readOnly=true}
+     rate.oninput=()=>{
+       result.textContent='';
+       if(!rate.value||!rate.validity.valid)return;
+       try{
+         const converted=values.map(n=>{
+           const x=almFX.calculate('NGN',src,String(n),rate.value);
+           return src==='NGN'?x.paymentReceived:x.receiptAmount;
+         });
+         if(dest==='NGN'&&p.receiptCurrency==='NGN')converted[2]=p.receiptAmount;
+         result.textContent=dest+' · Invoice '+fmt(converted[0])+' · WHT '+fmt(converted[1])+' · Received '+fmt(converted[2]);
+         rate.setCustomValidity('');
+       }catch(e){result.textContent=e.message;rate.setCustomValidity(e.message)}
+     };
+     rate.addEventListener('input',()=>rate.setCustomValidity(''),true);
+     row.append(caption,document.createTextNode(' · NGN per USD'),rate,result);area.append(row);rate.oninput();
+   });
+ };
+}
+function currencyPlan(project){
+ const plan={};
+ for(const [index,p] of (project.payments||[]).entries()){
+   if(!p._almSupabaseId)throw Error('Wait for payments to sync and refresh before changing currency.');
+   const rate=document.querySelector('#almRateReview input[data-row="'+index+'"]')?.value;
+   plan[p._almSupabaseId]={invoice:Number(p.invoiceValue||0),wht:Number(p.whtAmount||0),received:Number(p.paymentReceived||0),
+     cash:p.receiptAmount??null,paidIn:p.receiptCurrency??null,previousRate:p.exchangeRate??null,rate:rate||null};
+ }
+ return plan;
+}
 function openNewProject(){
     if(almIsProjectManager()){ alert("Access denied. Project Managers cannot create projects."); return; }
 
@@ -23474,9 +23528,9 @@ function editProject(id){
     document.getElementById("location").value = project.location || "";
 const currencyField=document.getElementById('contractCurrency');
 currencyField.value=project.currency||'NGN';
-currencyField.disabled=almIsProjectManager()||!!project.payments?.length;
-currencyField.title=project.payments?.length?'Currency locked because payments exist.':'';
-    document.getElementById("contractValue").value = project.contractValue || "";
+currencyField.disabled=almIsProjectManager();
+    document.getElementById("contractValue").value = project.contractValue ?? "";
+showCurrencyReview(project);
     document.getElementById("startDate").value = project.startDate || "";
     document.getElementById("completionDate").value = project.completionDate || "";
     document.getElementById("status").value = project.status || "Active";
@@ -25448,7 +25502,12 @@ currency: document.getElementById('contractCurrency').value,
     };
 
 if(prior && !prior.currency && projectData.currency==='NGN')projectData.currency='';
-if(prior && (prior.currency||'NGN')!==(projectData.currency||'NGN') && !confirm('Changing the contract currency does not convert the contract amount. Confirm the amount is in '+projectData.currency+'?'))return;
+const changingCurrency=prior && (prior.currency||'NGN')!==(projectData.currency||'NGN');
+if(changingCurrency){
+ if(!projectData.contractValue){alert('Enter the new contract value in '+projectData.currency);return}
+ if(almSupabaseProjectsLoadState!=='supabase-connected'){alert('Connect to Supabase before changing currency.');return}
+ if(!confirm('Save contract in '+projectData.currency+' '+Number(projectData.contractValue).toLocaleString('en-US')+' and convert existing invoices, WHT and payments using the reviewed rates?'))return;
+}
     const previousButtonText = submitButton?.textContent;
     if(submitButton){ submitButton.disabled = true; submitButton.textContent = "Saving…"; }
 
@@ -25468,7 +25527,12 @@ if(prior && (prior.currency||'NGN')!==(projectData.currency||'NGN') && !confirm(
                 if(index === -1) throw new Error("The selected project is no longer available.");
                 const existing = projects[index];
                 if(!existing._supabaseId) throw new Error("This project has no Supabase UUID. Cloud update was stopped to avoid changing the wrong record.");
-                const saved = await adapter.update({...existing, ...projectData});
+                if(changingCurrency){
+ const {data,error}=await runtime.auth.client.rpc('alm_review_currency',{pid:existing._supabaseId,previous:existing.currency||'NGN',previous_value:existing.contractValue===''?null:existing.contractValue,details:projectData,receipts:currencyPlan(existing)});
+ if(error||data!==true)throw Error(error?.message||'Currency change not confirmed');
+ location.reload();return;
+}
+const saved = await adapter.update({...existing, ...projectData});
                 projects[index] = {...existing, ...saved};
             }else{
                 const newProject = {id:Date.now(), ...projectData};
