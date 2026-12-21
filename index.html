@@ -7706,6 +7706,7 @@ html.alm-auth-pending body>*:not(#almAuthGate):not(#almAuthSignOut){visibility:h
 #almAuthSignOut{position:fixed;right:14px;top:14px;z-index:1500;border:0;border-radius:7px;padding:8px 12px;background:#17243a;color:#fff;cursor:pointer;display:none}
 </style>
 
+<script src="./src/alm-fx.js?v=1"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
    <style id="alm-management-premium-style">
@@ -9326,8 +9327,10 @@ html.alm-auth-pending body>*:not(#almAuthGate):not(#almAuthSignOut){visibility:h
                     </div>
 
                     <div class="form-group">
-                        <label>Contract Value</label>
-                        <input id="contractValue" type="number" min="0">
+<label for="contractCurrency">Contract currency</label>
+<select id="contractCurrency"><option value="NGN">NGN · Nigerian naira</option><option value="USD">USD · US dollar</option></select>
+</div><div class="form-group"><label for="contractValue">Contract value</label>
+<input id="contractValue" type="number" min="0" step="0.01">
                     </div>
 
                     <div class="form-group">
@@ -11327,6 +11330,7 @@ function projectOverviewHTML(project){
                     <span>Contract Value</span>
 
                     <strong>
+${project.currency==="USD"?"USD":"NGN"}
                         ${escapeHTML(project.contractValue || "-")}
                     </strong>
 
@@ -23439,6 +23443,7 @@ function openNewProject(){
     document.getElementById("modalTitle").textContent = "New Project";
 
     document.getElementById("projectForm").reset();
+document.getElementById("contractCurrency").disabled=false;
 
     document.getElementById("progress").value = 0;
 
@@ -23467,6 +23472,10 @@ function editProject(id){
     document.getElementById("client").value = project.client || "";
     document.getElementById("manager").value = project.manager || "";
     document.getElementById("location").value = project.location || "";
+const currencyField=document.getElementById('contractCurrency');
+currencyField.value=project.currency||'NGN';
+currencyField.disabled=almIsProjectManager()||!!project.payments?.length;
+currencyField.title=project.payments?.length?'Currency locked because payments exist.':'';
     document.getElementById("contractValue").value = project.contractValue || "";
     document.getElementById("startDate").value = project.startDate || "";
     document.getElementById("completionDate").value = project.completionDate || "";
@@ -24105,6 +24114,7 @@ function openProject(id){
     <div class="stat-card">
         <div class="label">Contract Value</div>
         <div class="number" style="font-size:20px">
+${project.currency==="USD"?"USD":"NGN"}
             ${formatPaymentMoney(
                 overviewData.contractValue
             )}
@@ -24144,6 +24154,7 @@ function openProject(id){
     <div class="stat-card">
         <div class="label">Total Invoiced</div>
         <div class="number" style="font-size:20px">
+${project.currency==="USD"?"USD":"NGN"}
             ${formatPaymentMoney(
                 overviewData.totalInvoiced
             )}
@@ -24154,6 +24165,7 @@ function openProject(id){
     <div class="stat-card">
         <div class="label">Payment Received</div>
         <div class="number" style="font-size:20px">
+${project.currency==="USD"?"USD":"NGN"}
             ${formatPaymentMoney(
                 overviewData.totalPaymentReceived
             )}
@@ -24164,6 +24176,7 @@ function openProject(id){
     <div class="stat-card">
         <div class="label">Payment Outstanding</div>
         <div class="number" style="font-size:20px">
+${project.currency==="USD"?"USD":"NGN"}
             ${formatPaymentMoney(
                 overviewData.paymentOutstanding
             )}
@@ -24254,6 +24267,7 @@ function openProject(id){
                 font-size:22px;
                 font-weight:700;
             ">
+${project.currency==="USD"?"USD":"NGN"}
                 ${formatPaymentMoney(
                     overviewData.totalInvoiced
                 )}
@@ -24283,6 +24297,7 @@ function openProject(id){
                 font-size:22px;
                 font-weight:700;
             ">
+${project.currency==="USD"?"USD":"NGN"}
                 ${formatPaymentMoney(
                     overviewData.totalPaymentWHT
                 )}
@@ -24312,6 +24327,7 @@ function openProject(id){
                 font-size:22px;
                 font-weight:700;
             ">
+${project.currency==="USD"?"USD":"NGN"}
                 ${formatPaymentMoney(
                     overviewData.totalPayable
                 )}
@@ -24341,6 +24357,7 @@ function openProject(id){
                 font-size:22px;
                 font-weight:700;
             ">
+${project.currency==="USD"?"USD":"NGN"}
                 ${formatPaymentMoney(
                     overviewData.totalPaymentReceived
                 )}
@@ -24372,6 +24389,7 @@ function openProject(id){
         font-weight:800;
         color:#dc2626;
     ">
+${project.currency==="USD"?"USD":"NGN"}
         ${formatPaymentMoney(
             overviewData.paymentOutstanding
         )}
@@ -24910,6 +24928,7 @@ function openProject(id){
                                             color:#6c757d;
                                             margin-top:3px;
                                         ">
+${project.currency==="USD"?"USD":"NGN"}
                                             ${
                                                 formatPaymentMoney(
                                                     parsePaymentMoney(
@@ -25071,6 +25090,7 @@ function openProject(id){
                                 margin-top:4px;
                                 font-weight:700;
                             ">
+${project.currency==="USD"?"USD":"NGN"}
                                 ${formatPaymentMoney(
                                     overviewData.paymentOutstanding
                                 )}
@@ -25405,6 +25425,7 @@ async function saveProject(event){
 
     event.preventDefault();
 
+const prior=projects.find(p=>p.id===editingId);
     const form = document.getElementById("projectForm");
     const submitButton = form?.querySelector('[type="submit"]');
     if(submitButton?.disabled) return;
@@ -25415,6 +25436,7 @@ async function saveProject(event){
         client: document.getElementById("client").value.trim(),
         manager: document.getElementById("manager").value.trim(),
         location: document.getElementById("location").value.trim(),
+currency: document.getElementById('contractCurrency').value,
         contractValue: document.getElementById("contractValue").value,
         startDate: document.getElementById("startDate").value,
         completionDate: document.getElementById("completionDate").value,
@@ -25425,11 +25447,14 @@ async function saveProject(event){
         description: document.getElementById("description").value.trim()
     };
 
+if(prior && !prior.currency && projectData.currency==='NGN')projectData.currency='';
+if(prior && (prior.currency||'NGN')!==(projectData.currency||'NGN') && !confirm('Changing the contract currency does not convert the contract amount. Confirm the amount is in '+projectData.currency+'?'))return;
     const previousButtonText = submitButton?.textContent;
     if(submitButton){ submitButton.disabled = true; submitButton.textContent = "Saving…"; }
 
     try{
         const cloudMode = almSupabaseProjectsLoadState === "supabase-connected";
+
         const runtime = window.almRuntime;
         const currentProfile = window.almSession?.profile;
 
@@ -43587,6 +43612,20 @@ function paymentStatusBadge(status){
    RENDER PAYMENTS
 ===================================================== */
 
+window.editUsdReceipt=function(id,index){
+ const project=getPaymentsProject(id),p=project?.payments?.[index];
+ if(!p||project.currency!=='USD')return;
+ almFX.editor(p,data=>{
+   if(project.payments[index]!==p)return;
+   Object.assign(p,data);
+   window.updatePaymentAmount(id,index,'paymentReceived',data.paymentReceived);
+   document.getElementById('fx-'+index).textContent=almFX.description(p);
+   document.getElementById('ngnTotal').textContent=nairaReceived(project);
+ });
+};
+function nairaReceived(project){
+ return 'NGN collected · ₦'+formatPaymentMoney(project.payments.reduce((s,p)=>s+(p.receiptCurrency==='NGN'?Math.round(Number(p.receiptAmount)*100):0),0)/100);
+}
 window.renderPaymentsSection = function(project){
 
     if(!project.payments){
@@ -43605,7 +43644,7 @@ window.renderPaymentsSection = function(project){
 
     });
 
-    const outstandingBalance = totalInvoiced - totalReceived;
+const outstandingBalance = totalInvoiced - totalReceived - (project.currency==='USD'?project.payments.reduce((sum,p)=>sum+parsePaymentMoney(p.whtAmount),0):0);
 
     const invoicedPercent =
         contractValue > 0
@@ -43686,7 +43725,9 @@ window.renderPaymentsSection = function(project){
 
             <!-- =================================================
                  FINANCIAL SUMMARY
+
             ================================================= -->
+${project.currency==="USD"?`<div style="background:#edf6ff;padding:12px;margin-bottom:14px;color:#154478;border-radius:8px">Contract, invoices and balances in USD · <b id="ngnTotal">${nairaReceived(project)}</b></div>`:"<p>Contract and payments in NGN</p>"}
 
             <div style="
                 display:grid;
@@ -44234,7 +44275,7 @@ const balance =
                 text-align:right;
             ">
 
-                <input
+                ${project.currency==="USD"?`<button type="button" style="padding:9px;border:1px solid #98b9dc;border-radius:7px;background:#edf6ff;color:#154478;cursor:pointer;min-width:185px" onclick="editUsdReceipt(${project.id},${index})"><b id="fx-${index}">${almFX.description(payment)}</b><br>Enter / edit payment</button>`:`<input
                     id="payment-received-${index}"
                     type="text"
                     value="${formatPaymentMoney(paymentReceived)}"
@@ -44250,7 +44291,7 @@ const balance =
                     "
                 >
 
-            </td>
+            ` }</td>
 
 
             <!-- BALANCE -->
@@ -44530,7 +44571,7 @@ function updatePaymentSummary(project){
         getPaymentContractValue(project);
 
     const outstanding =
-        totalInvoiced - totalReceived;
+totalInvoiced - totalReceived - (project.currency==='USD'?project.payments.reduce((sum,p)=>sum+parsePaymentMoney(p.whtAmount),0):0);
 
     const invoicedPercent =
         contractValue > 0
@@ -45178,7 +45219,7 @@ window.downloadPaymentsExcel = async function(projectId){
             white: "FFFFFF"
         };
 
-        const currencyFormat = '₦#,##0.00;[Red]-₦#,##0.00';
+        const currencyFormat = project.currency==='USD'?'"USD "#,##0.00;[Red]-"USD "#,##0.00':'₦#,##0.00;[Red]-₦#,##0.00';
         const percentageFormat = '0.00%';
 
         /* =====================================================
@@ -46402,7 +46443,17 @@ window.downloadPaymentsExcel = async function(projectId){
            DOWNLOAD
         ===================================================== */
 
-        const buffer =
+        if(project.currency==='USD'){
+  const fx=workbook.addWorksheet('USD receipts');
+  fx.columns=['Payment No.','Date','Paid in','Cash received','NGN per USD','USD credited','NGN collected'].map(header=>({header,width:22}));
+  fx.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};
+  fx.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF17365D'}};
+  for(const p of payments)fx.addRow([p.paymentNumber||'',p.paymentDate||'',p.receiptCurrency||'',p.receiptAmount??null,p.exchangeRate??null,Number(p.paymentReceived||0),p.receiptCurrency==='NGN'?Number(p.receiptAmount):null]);
+  fx.addRow(['Total',null,null,null,null,totalReceived, payments.reduce((s,p)=>s+(p.receiptCurrency==='NGN'?Number(p.receiptAmount):0),0)]);
+  for(const n of [4,6,7])fx.getColumn(n).numFmt='#,##0.00';
+  fx.getColumn(5).numFmt='#,##0.00####';
+}
+const buffer =
             await workbook.xlsx.writeBuffer();
 
         const blob = new Blob(
@@ -69526,7 +69577,7 @@ try{
   import('./src/supabase-documents-drawings-bridge.mjs?v=20261218-10'),
   import('./src/supabase-todos-subcontractors-bridge.mjs?v=20261218-10'),
   import('./src/supabase-boq-reports-bridge.mjs?v=20261218-10'),
-  import('./src/supabase-operational-modules-bridge.mjs?v=20261218-10'),
+  import('./src/supabase-operational-modules-bridge.mjs?v=20261221-fx'),
   import('./src/supabase-progress-pictures-bridge.mjs?v=20261218-10'),
   import('./src/supabase-sync-notifications.mjs?v=20261218-10'),
   import('./src/alm-user-management.mjs')
