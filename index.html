@@ -7707,6 +7707,19 @@ html.alm-auth-pending body>*:not(#almAuthGate):not(#almAuthSignOut){visibility:h
 </style>
 
 <style>
+#weeklyPlan{background:white;padding:14px;border:1px solid #dbe4ef;border-radius:10px;color:#183557;font-size:13px}
+#weeklyPlan .wp-line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;overflow-wrap:anywhere}
+#weeklyPlan .wp-row,#weeklyPlan .wp-detail{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;margin:8px 0}
+#weeklyPlan .wp-detail{grid-template-columns:1fr 1fr}
+#weeklyPlan [hidden]{display:none!important}
+#weeklyPlan .wp-item{border-left:3px solid #2866bd;background:#eff5fd;border-radius:6px;padding:10px;margin-top:6px}
+#wp-history{margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid #dbe4ef}
+#weeklyPlan input,#weeklyPlan textarea,#weeklyPlan select{width:100%;min-width:0;border:1px solid #bacbde;border-radius:6px;padding:8px;background:white;color:#172a44;font:inherit}
+#weeklyPlan select{width:auto}
+#weeklyPlan textarea{display:block;resize:vertical;margin-top:5px}
+#weeklyPlan label{font-weight:600}
+#weeklyPlan small{color:#157567}
+@media(max-width:680px){#weeklyPlan .wp-row,#weeklyPlan .wp-detail{grid-template-columns:1fr}}
 #weeklyReportModal .modal{width:min(1140px,95vw)!important}
 #weeklyReportModal .modal-body{padding:14px 18px;background:#f2f6fa}
 #weeklyReportModal .modal-body>div[style*="margin-bottom:25px"]{padding:12px;background:white;border:1px solid #dbe4ef;border-radius:10px;margin-bottom:12px!important}
@@ -7714,7 +7727,7 @@ html.alm-auth-pending body>*:not(#almAuthGate):not(#almAuthSignOut){visibility:h
 #weeklyReportModal .form-grid{gap:10px}
 @media(min-width:960px){#weeklyReportModal .modal-body>div:first-child .form-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style>
-<script src="./src/alm-weekly.js?v=1"></script>
+<script src="./src/alm-weekly.js?v=2"></script>
 <script src="./src/alm-fx.js?v=3"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
@@ -32582,6 +32595,7 @@ window.weeklyEquipmentOptions = [
 
 
             
+<div id="weeklyPlan"></div>
 <!-- WORK PROGRESS -->
 
 <div style="
@@ -34918,6 +34932,7 @@ window.weeklyEquipmentOptions = [
     modal
 );
 
+almWeekly.mountPlan(modal, project, report, editIndex);
 /* Initialize derived values after the form is in the DOM. */
 updateWeeklyOverallWeather();
 
@@ -37059,6 +37074,8 @@ function(
     }
 
 
+    const workPlan = document.getElementById("weeklyReportModal").readWorkPlan();
+    if(!workPlan) return;
     const weather = {};
 
 
@@ -37816,6 +37833,7 @@ const hse = {
 };
 
 const reviewApproval = {
+    workPlan,
 
     preparedBy: {
         name: document.getElementById("weeklyApprovalPreparedName")?.value.trim() || "",
