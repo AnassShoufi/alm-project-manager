@@ -26,3 +26,5 @@ test('Only an active Super Admin can manage the shared flagship image',()=>{
  assert.ok(html.includes('profile.role === "super_admin"'));
  assert.ok(html.includes('almCanManageFlagshipImage()'));
 });
+
+import './alm-mobile.test.mjs';
