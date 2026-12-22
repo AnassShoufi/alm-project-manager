@@ -23905,11 +23905,11 @@ let currentProjectId = null;
 
 function openProject(id){
 
-    const project = projects.find(p => p.id === id);
+    const project = projects.find(p => String(p.id) === String(id));
 
     if(!project) return;
 
-    currentProjectId = id;
+    currentProjectId = project.id;
     const overviewData =
     getProjectOverviewData(project);
 
