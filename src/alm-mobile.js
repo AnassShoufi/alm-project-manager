@@ -20,11 +20,52 @@ const shade = make('div','phone-shade');
 const actions = make('div','phone-account');
 const modules = make('button','phone-jump','Modules ↑');
 rail.id ||= 'almPhoneNavigation';
+toggle.setAttribute('aria-label','Menu');
+modules.setAttribute('aria-label','Back to modules');
 toggle.setAttribute('aria-controls',rail.id);
 toggle.setAttribute('aria-expanded','false');
 shade.setAttribute('aria-hidden','true');
 bar.prepend(toggle);
 bar.append(modules);
+// Scale the work area, keeping navigation reachable and print output unchanged.
+function zoomControls(doc,host,target){
+  const group=doc.createElement('div');
+  group.className='alm-zoom';
+  group.setAttribute('role','group');
+  group.setAttribute('aria-label','View size');
+  let percent=100;
+  function control(label,text,delta){
+    const button=doc.createElement('button');
+    button.type='button';
+    button.setAttribute('aria-label',label);
+    button.title=label;
+    button.textContent=text;
+    button.onclick=()=>{
+      percent=delta===0?100:Math.max(80,Math.min(150,percent+delta));
+      reset.textContent=percent+'%';
+      target.style.setProperty('--alm-scale',String(percent/100));
+      target.classList.toggle('phone-large',percent>=120);
+      smaller.disabled=percent===80;
+      larger.disabled=percent===150;
+    };
+    group.append(button);
+    return button;
+  }
+  const smaller=control('Zoom out','−',-10);
+  const reset=control('Reset zoom to 100%','100%',0);
+  reset.setAttribute('aria-live','polite');
+  const larger=control('Zoom in','+',10);
+  host.append(group);
+}
+zoomControls(document,bar,id('pageContent'));
+window.almReportZoom=doc=>{
+  const host=doc.querySelector('nav'),target=doc.querySelector('main');
+  if(!host||!target)return;
+  const style=doc.createElement('style');
+  style.textContent='.alm-zoom{display:none}@media screen and (max-width:960px){nav{flex-wrap:wrap;gap:5px;padding:6px}nav strong{width:100%}nav button{padding:6px 9px;min-height:44px}.alm-zoom{margin-left:auto;display:flex;gap:3px}.alm-zoom button{min-width:42px;font-size:15px;background:#deebfa}main{zoom:var(--alm-scale,1)}main.phone-large .wr-grid,main.phone-large .stats,main.phone-large .strip{grid-template-columns:minmax(0,1fr)}main.phone-large header{flex-wrap:wrap}main.phone-large .week{flex:auto}main.phone-large .scroll{overflow-x:auto}}';
+  doc.head.append(style);
+  zoomControls(doc,host,target);
+};
 rail.prepend(close);
 rail.append(actions);
 rail.after(shade);
