@@ -51,11 +51,21 @@ test('Phone navigation, project cards, editable rows and desktop at real viewpor
           checks.card=!!q('.phone-records td[data-phone-label="Status"]');
           checks.rail=q('.sidebar').inert;
           const page=q('#pageContent');
+          const plus=q('[aria-label="Zoom in"]'),minus=q('[aria-label="Zoom out"]'),reset=q('[aria-label="Reset zoom to 100%"]');
+          plus.click();
+          checks.zoomIn=reset.textContent==='110%' && Math.abs(Number(getComputedStyle(page).zoom)-1.1)<0.001;
+          minus.click();minus.click();
+          checks.zoomOut=reset.textContent==='90%' && Math.abs(Number(getComputedStyle(page).zoom)-0.9)<0.001;
+          reset.click();
+          checks.reset=reset.textContent==='100%' && Number(getComputedStyle(page).zoom)===1;
           page.innerHTML='<div class="panel"><div class="panel-header">'+grid+
             '<div class="panel"><div id="projectSectionContent"><table style="min-width:1500px"><thead><tr><th>Invoice</th><th>Paid</th><th>Balance</th></tr></thead><tbody><tr><td>100</td><td><input value="90"></td><td>10</td></tr></tbody></table></div></div>';
           setTimeout(()=>{
             checks.modules=!!q('.phone-modules') && q('.phone-jump').getBoundingClientRect().width>0;
             checks.fields=!!q('[data-phone-label="Paid"] input') && fits() && q('table').getBoundingClientRect().width<=innerWidth;
+            for(let i=0;i<6;i++)plus.click();
+            checks.limit=plus.disabled && reset.textContent==='150%' && fits();
+            reset.click();
             finish();
           },60);
         }else{
