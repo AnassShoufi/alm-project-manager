@@ -9037,8 +9037,8 @@ if(new URLSearchParams(location.search).get('theme') !== 'classic'){
 </style>
 
 <meta name="theme-color" content="#103451">
-<link rel="stylesheet" href="./src/alm-mobile.css?v=1">
-<script defer src="./src/alm-mobile.js?v=1"></script>
+<link rel="stylesheet" href="./src/alm-mobile.css?v=2">
+<script defer src="./src/alm-mobile.js?v=2"></script>
 </head>
 
 <body>
@@ -38146,7 +38146,8 @@ window.printWeeklyReport = function(projectId,index,preview=false){
     };
     w.document.getElementById('print').onclick = print;
     w.document.getElementById('close').onclick = () => w.close();
-    if(!preview) print();
+    if(preview) window.almReportZoom?.(w.document);
+    else print();
 };
 
 /* =====================================================
