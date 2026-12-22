@@ -77,3 +77,13 @@ test('Phone navigation, project cards, editable rows and desktop at real viewpor
     }
   }finally{rmSync(temp,{recursive:true,force:true})}
 });
+
+test('PM dashboard opens the numeric project by its string ID within the assigned list',()=>{
+  const start=app.lastIndexOf('function openProject(id){');
+  const body=app.slice(start,app.indexOf('const overviewData',start))+'}';
+  const context={projects:[{id:42}],currentProjectId:null};
+  vm.runInNewContext(body+";openProject('17');",context);
+  assert.equal(context.currentProjectId,null);
+  vm.runInNewContext("openProject('42')",context);
+  assert.equal(context.currentProjectId,42);
+});
