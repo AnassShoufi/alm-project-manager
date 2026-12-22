@@ -135,3 +135,26 @@
   #weeklyReportModal .modal-header .close{min-width:36px}
  }
 }
+.alm-zoom{display:none}
+@media screen and (max-width:960px){
+ .app .main .topbar{gap:5px!important;padding-inline:6px!important}
+ .topbar .alm-zoom{display:flex;flex:none;align-items:center;background:#082641;border:1px solid #ffffff45;border-radius:9px}
+ .alm-zoom button{border:none;background:transparent;color:#fff;font:bold 21px/1 Arial;min-width:41px;min-height:44px;padding:0;cursor:pointer}
+ .alm-zoom button:nth-child(2){font-size:13px;color:#ffda8b;min-width:44px}
+ .alm-zoom button:disabled{opacity:.45}
+ .app .phone-jump:not([hidden]){padding:0 7px;font-size:12px}
+ #pageContent{zoom:var(--alm-scale,1)}
+ #pageContent.phone-large :is(.alm-project-summary,.alm-kpi-grid,.stats,.project-hero-meta,.wr-grid){grid-template-columns:minmax(0,1fr)!important}
+ #pageContent.phone-large .alm-projects-hero{flex-wrap:wrap}
+ #pageContent.phone-large .panel{overflow-x:auto!important}
+ .app .main .topbar input.search:focus{position:absolute;inset:7px 6px auto auto;z-index:2;width:calc(100% - 12px)!important;box-shadow:0 0 0 3px #2b8b99}
+}
+@media screen and (max-width:480px){
+ .app .phone-menu{font-size:0;padding:0;min-width:44px}
+ .app .phone-menu::before{content:"☰";font-size:23px}
+ .app .main .topbar input.search{padding:8px 5px}
+}
+@media screen and (max-width:375px){
+ .app .phone-jump:not([hidden]){font-size:0;padding:0;min-width:44px}
+ .app .phone-jump:not([hidden])::before{content:"↑";font-size:22px}
+}
