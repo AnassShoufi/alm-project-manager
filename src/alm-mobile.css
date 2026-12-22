@@ -1,0 +1,137 @@
+/* Phone controls never appear in a desktop printout. */
+.alm-phone{display:none!important}
+@media screen and (max-width:960px){
+ html{scroll-padding-top:72px;-webkit-text-size-adjust:100%}
+ body.alm-menu-open{overflow:hidden}
+ body .app>.main{margin:0!important;width:100%!important;min-width:0}
+ body .app>.sidebar{
+  visibility:hidden;position:fixed;inset:0 auto 0 0;z-index:950;
+  width:min(86vw,335px)!important;padding:12px 14px calc(14px + env(safe-area-inset-bottom))!important;
+  overflow-y:auto;overscroll-behavior:contain;background:linear-gradient(160deg,#091b36,#103451 80%,#075c61)
+ }
+ .alm-menu-open .app>.sidebar{visibility:visible}
+ .alm-menu-open .phone-shade{display:block!important;position:fixed;inset:0;background:#061729a6;z-index:949}
+ .app>.sidebar .logo{margin:8px 0 12px;padding:0 4px 12px;justify-content:flex-start}
+ .app>.sidebar .logo div{display:block!important;font-size:17px}
+ .app>.sidebar .menu button{font-size:16px!important;text-align:left;min-height:47px;padding:12px;white-space:normal}
+ .app .phone-account{display:grid!important;gap:8px;border-top:1px solid #ffffff44;margin-top:14px;padding-top:14px}
+ .phone-account :is(#almUserAdminButton,#almPersonalPassword,#almAuthSignOut,#almDataSafetyPanel,#almDataSafetyToggle,#almDataSafetyCard){
+  position:static!important;max-width:100%!important;width:100%!important;margin:0;white-space:normal;box-sizing:border-box;z-index:auto!important
+ }
+ .phone-account #almDataSafetyCard{margin-top:8px}
+ .phone-account #almAuthSignOut{outline:1px solid #ffffff45}
+ .phone-account button{font-size:14px!important;min-height:44px}
+ body .app>.main .topbar{
+  width:100%;padding:7px 9px!important;gap:7px;height:auto;min-height:58px;display:flex;flex-wrap:nowrap;
+  background:#103451;backdrop-filter:none;position:sticky;top:0;z-index:85
+ }
+ .app .phone-menu,.app .phone-close,.app .phone-jump:not([hidden]){
+  display:inline-flex!important;flex:none;align-items:center;justify-content:center;padding:0 11px;
+  border:1px solid #ffffff45;border-radius:9px;background:#ffffff10;color:#fff;min-height:44px;
+  font:bold 14px/1.2 Arial;cursor:pointer
+ }
+ .app .phone-close{float:right;margin:5px 0;position:relative;z-index:1}
+ .app .phone-jump:not([hidden]){color:#092343;background:#ffce71;border-color:#ffce71}
+ .app .main .topbar input.search{width:0!important;min-width:0!important;flex:1;max-width:none;height:44px;padding:10px 11px;font-size:16px}
+ #pageContent.content{padding:12px 10px calc(24px + env(safe-area-inset-bottom))!important;min-width:0;overflow-wrap:anywhere}
+ #pageContent :is(.alm-dashboard,.alm-dashboard-grid,.alm-projects-page,.alm-project-portfolio,.alm-dash-panel,.alm-project-table-wrap,.panel,.project-details-content,.section-header,.form-group){min-width:0!important;max-width:100%!important}
+ body #pageContent .panel{margin-bottom:12px!important;border-radius:13px!important;overflow-x:auto!important}
+ #pageContent :is(.alm-dashboard-grid,.management-grid){grid-template-columns:minmax(0,1fr)!important}
+ #pageContent :is(.alm-kpi-grid,.alm-project-summary,.stats,.management-kpi-grid){grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:9px!important;margin-bottom:12px!important}
+ #pageContent :is(.alm-kpi,.alm-project-summary-card,.stat-card,.management-kpi){min-width:0!important;min-height:0!important;padding:13px!important;border-radius:12px!important}
+ #pageContent .alm-kpi-icon{width:30px!important;height:30px!important;margin-bottom:8px!important}
+ #pageContent :is(.alm-kpi-number,.alm-project-summary-value){font-size:26px!important}
+ #pageContent :is(.alm-kpi-label,.alm-kpi-footer,.alm-project-summary-small){font-size:12px!important;line-height:1.35;letter-spacing:0!important}
+ #pageContent .alm-dashboard{gap:12px}
+ #pageContent :is(.alm-dashboard-hero,.alm-projects-hero,.alm-dash-panel,.alm-project-portfolio-header,.alm-project-filter){padding:14px!important;min-height:0!important;gap:10px}
+ #pageContent :is(.alm-projects-hero,.alm-dash-panel-header,.alm-project-filter,.alm-project-portfolio-header,.panel-header,.section-header,.module-toolbar,.module-toolbar-left,.actions){flex-wrap:wrap!important;gap:8px!important}
+ #pageContent :is(.alm-project-search,.alm-project-filter select){min-width:0!important;width:100%!important;flex:1 1 170px}
+ #pageContent .alm-dashboard-hero-content{max-width:100%;width:100%}
+ #pageContent :is(.alm-dashboard-hero,.alm-projects-hero) h1,body #pageContent>.page-title h1{font-size:22px!important;line-height:1.2}
+ #pageContent .alm-welcome-building{opacity:.23!important}
+ body #pageContent>.page-title{padding:14px!important;gap:12px!important;min-height:0!important;flex-wrap:wrap;align-items:start!important;margin-bottom:12px!important}
+ #pageContent .project-hero-main{min-width:0;width:100%}
+ #pageContent .project-hero-title-row{justify-content:space-between;gap:6px;flex-wrap:wrap}
+ #pageContent .project-hero-meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:10px;padding:10px}
+ #pageContent .project-hero-meta-item{min-width:0}
+ #pageContent .project-hero-meta-item strong{white-space:normal;font-size:13px}
+ #pageContent .project-hero-meta-item span{font-size:10px}
+ #pageContent .project-hero-progress{width:100%}
+ #pageContent .project-hero-meta .btn{grid-column:1/-1;font-size:13px!important;min-height:44px!important}
+ body #pageContent .panel-header{padding:12px!important;min-height:0!important}
+ body #pageContent .panel-header+div.phone-modules[style*="grid-template-columns"]:has(>button[onclick]){
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:7px!important;padding:9px!important
+ }
+ body #pageContent .panel-header+.phone-modules[style*="grid-template-columns"]>button.btn-secondary{
+  min-width:0;padding:9px 4px!important;min-height:49px!important;white-space:normal;line-height:1.25;font-size:12px!important
+ }
+ #pageContent .phone-modules .phone-selected{outline:3px solid #057468;outline-offset:-3px}
+ body #pageContent #projectSectionContent{padding:10px!important;width:100%;overflow-x:auto;min-height:0!important}
+ #pageContent .panel>div[style*="padding:25px"]{padding:10px!important}
+ #pageContent .section-header{padding:10px!important}
+ #pageContent .section-header h2{font-size:19px!important}
+ #pageContent :is(.alm-project-name,.alm-project-client,.alm-project-manager){white-space:normal!important;overflow-wrap:anywhere}
+ body :is(.app,.modal-overlay,dialog,#almUserAdminModal,#almAuthGate) :is(input:not([type=checkbox]):not([type=radio]):not([type=hidden]),textarea,select){
+  font-size:16px!important;min-width:0!important;max-width:100%!important;min-height:44px;box-sizing:border-box
+ }
+ body :is(.app,.modal-overlay,dialog,#almUserAdminModal,#almAuthGate) button{min-height:44px;touch-action:manipulation;max-width:100%}
+ body :is(.modal-overlay,dialog,#almUserAdminModal) input[type="checkbox"]{height:19px;width:19px;vertical-align:middle}
+ body .modal-overlay{padding:0!important}
+ body .modal-overlay .modal,body #weeklyReportModal .modal,body .project-details-modal{
+  width:100%!important;max-width:100%!important;max-height:100vh!important;max-height:100dvh!important;
+  border:0;border-radius:10px;overflow-y:auto;overscroll-behavior:contain
+ }
+ body #weeklyReportModal .modal{height:100dvh!important;overflow:hidden}
+ body .modal-overlay .modal-header,body .modal-overlay .modal-footer{padding:9px 12px!important;gap:7px;flex-wrap:wrap;flex-shrink:0}
+ body .modal-overlay .modal-footer{padding-bottom:calc(9px + env(safe-area-inset-bottom))!important}
+ body .modal-overlay .modal-header h2{font-size:17px!important}
+ body .modal-overlay .modal-header .close{min-width:44px}
+ body .modal-overlay .modal-body,body #weeklyReportModal .modal-body{padding:10px!important}
+ .modal .form-grid,body #weeklyReportModal #weeklyProgressPhotoRows,#weeklyReportModal div[style*="repeat(3,minmax"],body #almUserAdminModal .almua-grid{grid-template-columns:minmax(0,1fr)!important}
+ body #weeklyReportModal .modal-body>div[style*="margin-bottom:25px"],body #weeklyPlan{padding:9px!important}
+ body #weeklyReportModal .modal-body>div{max-width:100%;min-width:0;overflow-x:auto}
+ body #almUserAdminModal{padding:5px!important}
+ body #almUserAdminModal .almua-panel{max-height:96dvh;overflow-wrap:anywhere}
+ body #almUserAdminModal .almua-projects label{padding:12px}
+ body dialog{max-width:96vw!important;max-height:94dvh!important;overflow:auto!important;padding:16px!important}
+ body dialog form>*{min-width:0;overflow-wrap:anywhere}
+ body #almAuthGate{overflow:auto;align-items:safe center;padding:14px}
+ #almAuthGate .alm-auth-card{padding:20px}
+ /* Preserve the original rows and input IDs for editing, cloud sync and export. */
+ body :is(#pageContent,#weeklyReportModal,.project-details-modal) table.phone-records{
+  display:block!important;min-width:0!important;width:100%!important;max-width:100%!important;border:0!important;
+  overflow:visible!important;background:transparent!important
+ }
+ table.phone-records>thead{position:absolute!important;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ table.phone-records>colgroup{display:none}
+ table.phone-records>tbody{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:5px}
+ table.phone-records>tbody>tr{display:block;border:1px solid #b9cfe1;border-radius:11px;overflow:hidden;background:#f4f8ff;min-width:0}
+ table.phone-records>tbody>tr[id^="variation-stages-"][style*="table-row"]{display:block!important}
+ body :is(#pageContent,#weeklyReportModal,.project-details-modal) table.phone-records>tbody>tr>td{
+  display:block;white-space:normal!important;overflow-wrap:anywhere;text-align:left!important;
+  min-width:0!important;width:100%!important;max-width:100%!important;padding:9px 10px!important;font-size:14px!important;
+  border-bottom:1px solid #c6d9e9;box-sizing:border-box;overflow-x:auto
+ }
+ body :is(#pageContent,#weeklyReportModal) table.phone-records>tbody>tr>td[colspan]{padding:5px!important}
+ table.phone-records>tbody>tr>td[data-phone-label]:not([data-phone-label=""])::before{
+  content:attr(data-phone-label);display:block;color:#335676;font:700 11px/1.3 Arial,sans-serif;
+  text-transform:uppercase;letter-spacing:.45px;margin-bottom:4px;white-space:normal
+ }
+ table.phone-records>tbody>tr>td :is(input:not([type=checkbox]):not([type=radio]),select,textarea){width:100%!important}
+ table.phone-records>tbody>tr>td button{white-space:normal!important;overflow-wrap:anywhere}
+ table.phone-records .actions{display:flex;flex-wrap:wrap;gap:7px}
+ table.phone-records .actions>button{flex:auto;padding:9px 12px!important}
+ table.phone-records>tbody>tr>td>div[style*="display:flex"]{flex-wrap:wrap}
+ #pageContent :is(.alm-projects-table,.alm-project-table).phone-records>tbody>tr>td:first-child{background:#c8e2f3!important;font-size:16px!important}
+ #pageContent .alm-project-progress-box{width:100%;min-width:0}
+ @media(min-width:590px){
+  body #pageContent .panel-header+div.phone-modules[style*="grid-template-columns"]:has(>button[onclick]){grid-template-columns:repeat(3,minmax(0,1fr))!important}
+  table.phone-records:is(.alm-projects-table,.alm-project-table)>tbody{grid-template-columns:repeat(2,minmax(0,1fr))}
+ }
+ @media(max-width:460px){
+  body #pageContent .stats{grid-template-columns:minmax(0,1fr)!important}
+  #weeklyReportModal .modal-header>div:first-child{flex:1;min-width:0}
+  #weeklyReportModal .modal-header button{margin:0!important}
+  #weeklyReportModal .modal-header .close{min-width:36px}
+ }
+}
